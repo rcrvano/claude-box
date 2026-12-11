@@ -72,34 +72,65 @@ const held = new Set();
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const XK = { Control_L: 0xffe3, Control_R: 0xffe4, Shift_L: 0xffe1, Alt_L: 0xffe9, Home: 0xff50, End: 0xff57, BackSpace: 0xff08, v: 0x76 };
 let metaDown = false, altDown = false, lastClip = '';
-// The clipboard goes through the server (DevTools in the box), not through VNC:
-//  Cmd+V: this computer's clipboard is typed into the focused field of the page in the box;
-//         if it cannot be read here, Ctrl+V pastes the box's own clipboard instead.
-//  Cmd+C / Cmd+X: the box gets Ctrl+C / Ctrl+X, then what it copied lands on this computer's clipboard.
+// The clipboard goes through the server (DevTools in the box), not through VNC (x11vnc runs with
+// -noclipboard: it does not notice Chromium's copies):
+//  Cmd+C / Cmd+X: the box gets Ctrl+C / Ctrl+X (noVNC), and what is selected in the page there is put
+//         on this computer's clipboard IN the key press: navigator.clipboard.write with a pending
+//         ClipboardItem, which Safari and Chrome both allow (writing after the fetch was refused).
+//  Cmd+V: the browser's own paste (no permission prompt): the paste event's text is typed into the
+//         focused field of the page in the box. noVNC never sees the Cmd+V.
+function toast(t) {
+  let el = document.getElementById('cbtoast');
+  if (!el) { el = document.createElement('div'); el.id = 'cbtoast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(14,17,22,.85);color:#fff;font:12.5px -apple-system,sans-serif;padding:5px 12px;border-radius:999px;z-index:9;pointer-events:none;transition:opacity .3s';
+    document.body.appendChild(el); }
+  el.textContent = t; el.style.opacity = '1'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = '0'; }, 1400);
+}
+function boxText() {
+  return fetch('clipboard').then((r) => r.json()).then((o) => { if (!o || !o.text) throw new Error('nothing selected'); lastClip = o.text; return o.text; });
+}
+function copyFromBox() {
+  const text = boxText();
+  let done;
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard.write) throw new Error();
+    done = navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+  } catch (_) { done = text.then((t) => navigator.clipboard.writeText(t)); }
+  done.then(() => text.then((t) => toast('Copied ' + (t.length > 40 ? t.length + ' characters' : '“' + t + '”'))),
+    () => text.then(() => toast('Copying was refused by this browser: use 📋 in the corner'), () => toast('Nothing selected')));
+}
+function pasteIntoBox(t) {
+  if (!t) return;
+  fetch('clipboard', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t }) })
+    .then((r) => { if (!r.ok) throw new Error(); toast('Pasted'); })
+    .catch(() => toast('Could not paste: click into a field of the page first'));
+}
 const pressCtrl = (keysym, code) => {
   rfb.sendKey(XK.Control_L, 'ControlLeft', true);
   rfb.sendKey(keysym, code, true); rfb.sendKey(keysym, code, false);
   if (!metaDown) rfb.sendKey(XK.Control_L, 'ControlLeft', false);
 };
+let pasteWait = null;
 window.addEventListener('keydown', (e) => {
   if (!rfb || !MAC || !e.metaKey || e.altKey || e.ctrlKey) return;
   if (e.code === 'KeyV') {
-    e.preventDefault(); e.stopImmediatePropagation();
-    let read; try { read = navigator.clipboard.readText(); } catch (_) { read = Promise.reject(); }
-    read.then((t) => fetch('clipboard', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t }) })
-      .then((r) => { if (!r.ok) throw new Error(); }))
-      .catch(() => pressCtrl(XK.v, 'KeyV'));
+    // no preventDefault: the browser fires its paste event (below); noVNC must not see the key
+    e.stopImmediatePropagation();
+    clearTimeout(pasteWait);
+    pasteWait = setTimeout(() => {                       // no paste event came: ask for the clipboard, else the box's own
+      let read; try { read = navigator.clipboard.readText(); } catch (_) { read = Promise.reject(); }
+      read.then((t) => { if (!t) throw new Error(); pasteIntoBox(t); }).catch(() => pressCtrl(XK.v, 'KeyV'));
+    }, 400);
   } else if (e.code === 'KeyC' || e.code === 'KeyX') {
-    // noVNC sends the keys (Cmd is Ctrl in the box); then ask what was copied
-    setTimeout(() => fetch('clipboard').then((r) => r.json()).then((o) => {
-      if (o && o.text) { lastClip = o.text; navigator.clipboard.writeText(o.text).catch(() => {}); }
-    }).catch(() => {}), 250);
+    copyFromBox();                                       // noVNC still sends the keys (Cmd is Ctrl in the box)
   }
 }, true);
 window.addEventListener('keyup', (e) => { if (MAC && rfb && e.code === 'KeyV' && e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-// this computer's clipboard -> the browser: on paste, and when the tab gets focus
-document.addEventListener('paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t && rfb) rfb.clipboardPasteFrom(t); });
-window.addEventListener('focus', () => { try { navigator.clipboard.readText().then((t) => { if (t && rfb) rfb.clipboardPasteFrom(t); }, () => {}); } catch (_) {} });
+document.addEventListener('paste', (e) => {
+  const t = e.clipboardData && e.clipboardData.getData('text/plain');
+  clearTimeout(pasteWait); e.preventDefault();
+  if (t) pasteIntoBox(t);
+}, true);
 // The screen follows this tab's size (the server resizes the VNC picture and the Chromium windows),
 // so the browser fills the tab 1:1. Scaling stays on only for the moment until the new size arrives.
 let sizeT = null, lastSize = '';
@@ -111,7 +142,7 @@ function sendSize() {
 }
 new ResizeObserver(() => { clearTimeout(sizeT); sizeT = setTimeout(sendSize, 250); }).observe(screen);
 // the launcher calls this when the tab is shown, so typing goes to the browser at once
-window.cbBrowser = { focus() { if (rfb) rfb.focus(); }, lastClipboard: () => lastClip };
+window.cbBrowser = { focus() { if (rfb) rfb.focus(); }, lastClipboard: () => lastClip, copyFromBox, pasteIntoBox };
 connect();
 </script>
 </body>

@@ -642,6 +642,7 @@ const handler = (req, res) => {
         }
       } catch (e) { fail(e); return; }
       readJson(req, 256 << 10, (o) => {
+        if (op === 'zip') { workspace.zip(o && o.items).then((r) => json(res, 200, Object.assign({ ok: true }, r)), fail); return; }
         try {
           if (!o) throw new Error('bad request');
           const r = op === 'mkdir' ? workspace.mkdir(o.name, o.dir)

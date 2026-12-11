@@ -156,6 +156,29 @@ function move(items, dest) {
   }
   return { done };
 }
+// zip several entries of one folder into "<name>.zip" (one entry) or "Archive.zip" (several) next to
+// them, never over an existing file. python3's zipfile (in the image; no zip binary there), written to a
+// hidden part file first and renamed when complete. Resolves {path, rel}.
+const ZIP_TIMEOUT = 30 * 60 * 1000;
+function zip(items) {
+  return new Promise((resolve, reject) => {
+    const srcs = (items || []).map((r) => mustExist(abs(r)));
+    if (!srcs.length) throw new Error('nothing to zip');
+    const dir = path.dirname(srcs[0]);
+    if (srcs.some((s) => path.dirname(s) !== dir)) throw new Error('zip entries of one folder at a time');
+    if (srcs.some((s) => s === ROOT)) throw new Error('cannot zip the workspace root');
+    const one = srcs.length === 1 ? path.basename(srcs[0]) : '';
+    const name = freeName(dir, (one ? one.replace(/\.zip$/i, '') : 'Archive') + '.zip', 'copy');
+    const out = path.join(dir, name), part = path.join(dir, '.' + name + '.part');
+    execFile('python3', ['-m', 'zipfile', '-c', part, ...srcs.map((s) => './' + path.basename(s))],   // ./: a name never reads as an option
+      { cwd: dir, timeout: ZIP_TIMEOUT, maxBuffer: 1 << 20 }, (e, _o, err) => {
+        if (e) { try { fs.rmSync(part, { force: true }); } catch (_) {} reject(new Error(String(err || '').trim().split('\n').pop() || e.message)); return; }
+        try { fs.renameSync(part, out); } catch (er) { reject(er); return; }
+        resolve({ path: out, rel: relOf(out) });
+      });
+  });
+}
+
 // "delete" = move into /workspace/.trash/<timestamp>/ (restorable by hand)
 function trash(items) {
   const srcs = (items || []).map((r) => mustExist(abs(r)));
@@ -307,4 +330,4 @@ function clone(url, name, dir) {
   return { id, name: dirName, path: target };
 }
 
-module.exports = { ROOT, list, ls, sizes, mkdir, rename, copy, move, trash, upload, serveFile, serveImage, clone, readText, saveText };
+module.exports = { ROOT, list, ls, sizes, mkdir, rename, copy, move, trash, zip, upload, serveFile, serveImage, clone, readText, saveText };

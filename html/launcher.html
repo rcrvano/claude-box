@@ -347,6 +347,13 @@
   .bpill.hidden{display:none}
   .bwsw{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.16)}
   .bwsw.hidden{display:none}
+  .bclip{position:absolute;right:12px;bottom:12px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .bclip.hidden{display:none}
+  .bclip .bcb{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.16);cursor:pointer;font-size:15px;order:2}
+  .bclip .bcp{display:none;order:1;width:min(340px,80vw);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .bclip.open .bcp{display:block}
+  .bclip textarea{width:100%;box-sizing:border-box;height:90px;border:1px solid var(--line);border-radius:8px;padding:7px;font:13px var(--sans);color:var(--ink);background:var(--paper);resize:vertical}
+  .bclip .bcr{display:flex;gap:6px;justify-content:flex-end;margin-top:6px} .bclip .bcs{color:var(--mute);font-size:12px;margin-top:4px;min-height:1em}
   .bwsw button{border:0;background:none;color:var(--mute);font:500 12px var(--sans);padding:4px 11px;border-radius:999px;cursor:pointer}
   .bwsw button.on{background:var(--iris);color:#fff}
   .bpill i{width:8px;height:8px;border-radius:50%;background:var(--work);animation:bpulse 1.4s ease-in-out infinite}
@@ -2193,6 +2200,7 @@ function activate(key){
   if(p.wview) ensureBrowser();
   if(BFRAME) BFRAME.classList.toggle('on', !!p.wview);
   if(BSW && !p.wview) BSW.classList.add('hidden');
+  if(BCLIP) BCLIP.classList.toggle('hidden', !p.wview);
   if(p.wview) browserShow(p);
   Object.keys(PANES).forEach(function(k){ var q=PANES[k], vis=k===key && !p.fview && !p.tview && !p.cview && !p.wview && !p.prview;
     if(q.cframe) q.cframe.classList.toggle('on', k===key && !!p.cview && !p.fview && !p.tview && !p.wview);
@@ -2262,7 +2270,7 @@ function ensureCode(p, src){
 // session. Each session has a window of its own there and Slack lives in a shared one: showing the
 // tab brings the session's window (or the shared one, the switch at the bottom left) to the screen.
 // While Claude's playwright tools are at work in the session, a pill says so and stops it.
-var BFRAME=null, BPILL=null, BSW=null, BSHOWN='';
+var BFRAME=null, BPILL=null, BSW=null, BCLIP=null, BSHOWN='';
 function browserKey(p){ return p.bshared ? 'shared' : (p.token||''); }
 function browserShow(p, force){
   if(!BFRAME || !p || !p.wview) return;
@@ -2287,6 +2295,28 @@ function ensureBrowser(){
   BSW.addEventListener('click', function(e){ var b=e.target.closest('button'), p=PANES[ACTIVE]; if(!b || !p) return;
     p.bshared=b.dataset.w==='shared'; browserShow(p); try{ BFRAME.contentWindow.focus(); }catch(_){} });
   views.appendChild(BSW);
+  // 📋: the clipboard by hand, for a tablet (no Cmd+C / Cmd+V) or a browser that refuses the keys
+  BCLIP=el('div','bclip hidden','<button type="button" class="bcb" title="Clipboard: copy from the page or paste into it">📋</button>'+
+    '<div class="bcp"><textarea placeholder="Paste here (long press → Paste), then “Paste into page”. “Copy from page” puts the page\'s selected text here and on your clipboard."></textarea>'+
+    '<div class="bcr"><button type="button" class="btn ghost" data-bc="copy">Copy from page</button><button type="button" class="btn" data-bc="paste">Paste into page</button></div><div class="bcs"></div></div>');
+  BCLIP.addEventListener('click', function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    var ta=BCLIP.querySelector('textarea'), st=BCLIP.querySelector('.bcs');
+    if(b.classList.contains('bcb')){ BCLIP.classList.toggle('open'); st.textContent=''; return; }
+    if(b.dataset.bc==='paste'){
+      if(!ta.value){ st.textContent='Nothing to paste: put the text in the box above first.'; return; }
+      fetch('browser/clipboard',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:ta.value})})
+        .then(function(r){ if(!r.ok) throw new Error(); st.textContent='Pasted into the page.'; })
+        .catch(function(){ st.textContent='Could not paste: click into a field of the page first.'; });
+    } else {
+      var txt=fetch('browser/clipboard').then(function(r){ return r.json(); }).then(function(o){ if(!o||!o.text) throw new Error('none'); ta.value=o.text; return o.text; });
+      var w; try{ w=navigator.clipboard.write([new ClipboardItem({'text/plain': txt.then(function(t){ return new Blob([t],{type:'text/plain'}); })})]); }
+      catch(_){ w=txt.then(function(t){ return navigator.clipboard.writeText(t); }); }
+      w.then(function(){ st.textContent='Copied to your clipboard.'; },
+        function(){ txt.then(function(){ st.textContent='It is in the box above: select it and copy.'; ta.select(); }, function(){ st.textContent='Nothing is selected in the page.'; }); });
+    }
+  });
+  views.appendChild(BCLIP);
 }
 function browserPill(){
   if(!BPILL) return;
@@ -2472,6 +2502,7 @@ function showBlank(){
   if(INBOX.open) closeInbox(true);
   ACTIVE=null; Object.keys(PANES).forEach(function(k){ var q=PANES[k];
     if(q.el) q.el.classList.remove('on'); if(q.iframe) q.iframe.classList.remove('on'); });
+  if(BCLIP) BCLIP.classList.add('hidden');
   fmMount($('blank').querySelector('.inner')); $('fmhost').classList.remove('on');
   if(FDASH!=null){ FREL=FDASH; FDASH=null; FSEL={}; }
   $('blank').classList.remove('hidden'); syncUrl(); renderList(true); renderTop(); loadDirs(); loadTasks();
@@ -5321,6 +5352,7 @@ function renderSelBar(){
       '<button class="btn ghost" type="button" data-sa="copy">Copy</button><button class="btn ghost" type="button" data-sa="cut">Cut</button>'+
       (one?'<button class="btn ghost" type="button" data-sa="rename">Rename</button>':'')+
       (one&&ent&&!ent.dir?'<button class="btn ghost" type="button" data-sa="download">Download</button>':'')+
+      '<button class="btn ghost" type="button" data-sa="zip" title="Add to a zip archive next to them">Zip</button>'+
       '<button class="btn ghost" type="button" data-sa="trash">Delete</button><span class="sp"></span>'+
       '<button class="btn ghost" type="button" data-sa="clear">✕ Clear</button>';
   }
@@ -5468,6 +5500,15 @@ function fsessWarn(items){
   var n=0; items.forEach(function(r){ var p=fabs(r); n+=ROWS.filter(function(s){ return s.cwd===p || (s.cwd||'').indexOf(p+'/')===0; }).length; });
   return n?'\n\n'+n+' session'+(n>1?'s were':' was')+' started inside; '+(n>1?'they':'it')+' will not resume in the new place.':'';
 }
+// zip: the archive appears next to the items; a big folder takes a while, the status line says so
+function fzip(items){
+  var st=$('fsel'); FSEL={}; renderDirs();
+  var note=el('div','fzipnote','🗜 Zipping '+(items.length===1?esc(items[0].split('/').pop()):items.length+' items')+'…');
+  note.style.cssText='position:fixed;right:16px;bottom:16px;z-index:70;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.15)';
+  document.body.appendChild(note);
+  wsPost('zip',{items:items}).then(function(o){ note.textContent='🗜 Created '+o.rel.split('/').pop(); setTimeout(function(){ note.remove(); }, 2500); return loadDirs(); })
+    .catch(function(e){ note.remove(); alert('Could not zip: '+e.message); });
+}
 function fdo(op, items, dest){
   var body=op==='trash'?{items:items}:{items:items, dest:dest};
   return wsPost(op, body).then(function(){ FSEL={}; return loadDirs(); }).catch(function(e){ alert('Could not '+(op==='trash'?'delete':op)+': '+e.message); loadDirs(); });
@@ -5494,6 +5535,7 @@ $('fsel').addEventListener('click', function(e){
   else if(a==='copy'||a==='cut'){ FCLIP={op:a, items:sel}; FSEL={}; renderDirs(); }
   else if(a==='rename') frename(sel[0]);
   else if(a==='download') fdownload(sel[0]);
+  else if(a==='zip') fzip(sel);
   else if(a==='trash') ftrash(sel);
 });
 $('fclip').addEventListener('click', function(e){
@@ -5664,7 +5706,7 @@ function openFolderMenu(rel, anchor){
        '<button type="button" data-fa="term">&gt;_ Open terminal here</button>'
       :'<button type="button" data-fa="open">Open</button><button type="button" data-fa="download">⇩ Download</button>')+
     '<button type="button" data-fa="rename">✎ Rename…</button><button type="button" data-fa="copyto">Copy</button><button type="button" data-fa="cut">Cut (move)</button>'+
-    '<button type="button" data-fa="copy">Copy path</button><button type="button" data-fa="trash">Delete</button>';
+    '<button type="button" data-fa="copy">Copy path</button><button type="button" data-fa="zip">🗜 Add to archive (zip)</button><button type="button" data-fa="trash">Delete</button>';
   menuEl.dataset.mode='folder'; menuEl.classList.remove('sessm'); menuEl.dataset.name=rel; menuEl.dataset.path=ent.path;
   menuEl.style.display='block';
   var r=anchor.getBoundingClientRect(), w=menuEl.offsetWidth, hh=menuEl.offsetHeight;
@@ -5679,6 +5721,7 @@ function folderAction(a, rel, path){
   else if(a==='copy'){ try{ navigator.clipboard.writeText(path); }catch(_){ prompt('Path:', path); } }
   else if(a==='rename') frename(rel);
   else if(a==='copyto'||a==='cut'){ FCLIP={op:a==='cut'?'cut':'copy', items:[rel]}; renderDirs(); }
+  else if(a==='zip') fzip([rel]);
   else if(a==='trash') ftrash([rel]);
 }
 
