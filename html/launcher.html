@@ -327,6 +327,9 @@
   .cchip .t.ok{color:var(--ok)} .cchip .t.fail{color:var(--bad)} .cchip .t.pend{color:var(--wait)}
   .cchip .t.approved{color:var(--ok)} .cchip .t.changes{color:var(--bad)} .cchip .t.review{color:var(--slate)}
   .cchip .t.lab{color:var(--slate);background:var(--hover);font-weight:500}
+  .cchip .t.bad{color:var(--bad);background:var(--bad-bg)} .cchip .t.good{color:var(--ok);background:var(--add)} .cchip .t.warn{color:var(--wait);background:var(--hover)}
+  .cchip .m.ttl{color:var(--slate);max-width:220px;overflow:hidden;text-overflow:ellipsis}
+  .cchip.done{border-style:dashed} .cchip.done.on{border-style:solid}
   .cchip .x{color:var(--mute);border:0;background:none;font-size:13px;line-height:1;padding:2px 5px;border-radius:50%;cursor:pointer}
   .cchip .x:hover{color:var(--ink);background:var(--hover)}
   #ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
@@ -2306,6 +2309,18 @@ function ctxLoad(p){
     .then(function(o){ p.ctxBusy=false; if(!o) return; p.ctx=o.items||[]; if(PANES[ACTIVE]===p){ ctxRender(); if(p.prview) prRender(p); } }, function(){ p.ctxBusy=false; });
 }
 function ctxAgo(sec){ var d=Date.now()/1000-sec; return d<3600?Math.max(1,Math.round(d/60))+'m':d<86400?Math.round(d/3600)+'h':Math.round(d/86400)+'d'; }
+// An open PR's one-word state, by what it needs: [css class, text]
+function prStatusWord(it){
+  if(it.state==='merged') return ['merged','merged'];
+  if(it.state==='closed') return ['closed','closed'];
+  if(it.state==='draft') return ['draft','draft'];
+  if(it.review==='changes') return ['bad','changes requested'];
+  if(it.ci==='fail') return ['bad','CI failed'];
+  if(it.review==='approved') return ['good', it.ci==='pend'?'approved · CI running':'approved'];
+  if(it.review==='review') return ['warn','waiting for review'];
+  if(it.ci==='pend') return ['warn','CI running'];
+  return ['open','open'];
+}
 function ctxChip(it){
   var h='<span class="ci '+it.kind+'">'+CTX_KIND[it.kind].i+'</span>', tip=it.url;
   if(it.kind==='pr'){
@@ -2313,15 +2328,17 @@ function ctxChip(it){
     var ST={open:'Open',draft:'Draft',merged:'Merged',closed:'Closed'}, CI={ok:'CI passed',fail:'CI failed',pend:'CI running'},
         RV={approved:'approved',changes:'changes requested',review:'review needed'};
     h+='<span class="k">#'+esc(String(it.number))+'</span>';
-    if(it.state) h+='<span class="t '+it.state+'" title="'+ST[it.state]+'">'+ST[it.state].charAt(0)+'</span>';
-    if(it.ci) h+='<span class="t '+it.ci+'">'+{ok:'✓',fail:'✕',pend:'●'}[it.ci]+'</span>';
-    if(it.review && it.state!=='merged' && it.state!=='closed') h+='<span class="t '+it.review+'">'+{approved:'👍',changes:'✎',review:'👀'}[it.review]+'</span>';
+    var sw=prStatusWord(it); h+='<span class="t '+sw[0]+'">'+sw[1]+'</span>';
+    if(it.title && it.state!=='merged' && it.state!=='closed') h+='<span class="m ttl">'+esc(it.title)+'</span>';
     if(it.comments) h+='<span class="m">💬'+it.comments+'</span>';
     tip=it.owner+'/'+it.repo+' #'+it.number+(it.title?'\n'+it.title:'')+(it.author?'\nby '+it.author:'')+
       '\n'+[it.state&&ST[it.state], it.ci&&CI[it.ci], it.review&&RV[it.review], it.comments?it.comments+' comments':'', (it.labels||[]).length?'labels: '+it.labels.join(', '):''].filter(Boolean).join(' · ');
   } else if(it.kind==='slack'){
-    h+='<span class="k">'+esc(it.channelName ? (it.channelName.charAt(0)==='#'?it.channelName:'#'+it.channelName) : '#'+String(it.channel||'').slice(0,7)+'…')+'</span>';
-    if(it.from) h+='<span class="m">'+esc(it.from)+'</span>';
+    var chn=it.channelName ? (it.channelName.charAt(0)==='#'?it.channelName:'#'+it.channelName) : /^D/.test(it.channel||'') ? 'DM' : '#'+String(it.channel||'').slice(0,7)+'…';
+    h+='<span class="k">'+esc(chn)+'</span>';
+    if(it.title) h+='<span class="m ttl">'+esc(it.title)+'</span>';
+    else if(it.from) h+='<span class="m">'+esc(it.from)+'</span>';
+    tip=chn+(it.title?'\n'+it.title:'')+(it.from?'\nfrom '+it.from:'')+'\n'+it.url;
     if(it.ts) h+='<span class="m">'+ctxAgo(it.ts)+'</span>';
   } else {
     h+='<span class="k">'+esc(it.key)+'</span>';
@@ -2351,9 +2368,21 @@ function ctxRender(){
     by[k].sort(function(a,b){ return rank(a)-rank(b) || (b.number||0)-(a.number||0); });
   });
   var many=Object.keys(by).some(function(k){ return by[k].length>1; });
+  // merged / closed PRs fold into one chip; a click shows them
+  function chips(k){
+    if(k!=='pr') return by[k].map(ctxChip).join('');
+    var live=by.pr.filter(function(it){ return it.state!=='merged' && it.state!=='closed'; }), done=by.pr.length-live.length;
+    var h=live.map(ctxChip).join('');
+    if(done){
+      h+='<span class="cchip done'+(p.ctxDone?' on':'')+'" role="button" tabindex="0" data-cdone="1" title="'+(p.ctxDone?'Hide':'Show')+' the merged and closed pull requests">'+
+        '<span class="ci pr">'+CTX_KIND.pr.i+'</span><span class="t merged">'+done+' merged / closed</span><span class="m">'+(p.ctxDone?'▴':'▾')+'</span></span>';
+      if(p.ctxDone) h+=by.pr.filter(function(it){ return it.state==='merged' || it.state==='closed'; }).map(ctxChip).join('');
+    }
+    return h;
+  }
   var h='';
-  if(!many) h='<div class="crow">'+['pr','slack','jira'].map(function(k){ return by[k].map(ctxChip).join(''); }).join('')+'</div>';
-  else ['pr','slack','jira'].forEach(function(k){ if(by[k].length) h+='<div class="crow"><span class="cl">'+CTX_KIND[k].l+'</span>'+by[k].map(ctxChip).join('')+'</div>'; });
+  if(!many) h='<div class="crow">'+['pr','slack','jira'].map(chips).join('')+'</div>';
+  else ['pr','slack','jira'].forEach(function(k){ if(by[k].length) h+='<div class="crow"><span class="cl">'+CTX_KIND[k].l+'</span>'+chips(k)+'</div>'; });
   if(bar.dataset.sig!==h){ bar.dataset.sig=h; bar.innerHTML=h; }
   bar.classList.remove('hidden');
 }
@@ -2371,6 +2400,7 @@ function ctxOpen(url){
 var CTX_URL=/^https:\/\/(github\.com\/[^/]+\/[^/]+\/pull\/\d+|[\w-]+\.slack\.com\/archives\/|[\w-]+\.atlassian\.net\/browse\/)/;
 $('ctxbar').addEventListener('click', function(e){
   var x=e.target.closest('[data-chide]'), p=PANES[ACTIVE];
+  if(e.target.closest('[data-cdone]') && p){ p.ctxDone=!p.ctxDone; ctxRender(); return; }
   if(x && p){ e.stopPropagation(); var h=ctxHidden(p); h[x.dataset.chide]=1; ls('cb.ctxhide.'+(p.token||p.key), JSON.stringify(h)); ctxRender(); return; }
   var c=e.target.closest('[data-curl]');
   if(c){
@@ -2956,7 +2986,7 @@ function storBox(){
     var box=$('storbox'); if(!box) return;
     var hd='<div class="hd"><b>Box: '+(o.used!=null?hsize(o.used):'not measured yet')+'</b><span class="sub">'+
       (o.at?'measured '+agoTxt(o.at)+(o.took?' in '+Math.round(o.took/1000)+' s':'')+' · '+(o.files||0)+' files':'')+
-      (o.scanning?' · measuring now, '+o.progress+' files so far…':'')+'</span>'+
+      (o.scanning?' · measuring now: '+hsize(o.sofar||0)+' in '+(o.progress||0).toLocaleString()+' files so far…':'')+'</span>'+
       (o.scanning?'':'<button class="btn ghost" type="button" data-sb="scan">Measure now</button>')+'</div>'+
       '<div class="sub">Measured in the background, gently (one file at a time, with pauses), every 6 hours.</div>';
     var items=o.items||[], tops=items.filter(function(x){ return x.top; }), max=(tops[0]&&tops[0].size)||1, rows='';
@@ -6157,9 +6187,11 @@ function pollHost(){
       // what the box's folders take (workspace + home), from the background walk; click: Settings > Storage
       var bd=m.box.disk;
       if(bd){ var dt=(m.disk&&m.disk.total)||0, dk=bd.used!=null;
-        h+='<div class="mtlink" data-act="storage">'+meter('Box disk', dk?fmtBytes(bd.used):(bd.scanning?'…':'—'), dk&&dt?bd.used/dt:0, false,
+        // the first walk of a big workspace takes a while: show the running count with a "…"
+        var bv=dk?fmtBytes(bd.used):(bd.scanning&&bd.sofar?fmtBytes(bd.sofar)+'…':(bd.scanning?'…':'—'));
+        h+='<div class="mtlink" data-act="storage">'+meter('Box disk', bv, dt?(dk?bd.used:(bd.sofar||0))/dt:0, false,
           (dk?'The box\'s folders take '+fmtBytes(bd.used)+(dt?' of the '+fmtBytes(dt)+' disk':'')+' · measured '+agoTxt(bd.at):'Not measured yet')+
-          (bd.scanning?' · measuring now ('+bd.progress+' files so far)':'')+' · click for what takes the space')+'</div>'; }
+          (bd.scanning?' · measuring now: '+fmtBytes(bd.sofar||0)+' in '+(bd.progress||0).toLocaleString()+' files so far'+(bd.since?', for '+fmt(Math.floor(bd.since/1000)):''):'')+' · click for what takes the space')+'</div>'; }
     }
     $('hostm').innerHTML=h;
   }).catch(function(){});

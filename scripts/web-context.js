@@ -62,11 +62,48 @@ function conversationText(line) {
   const c = o.message.content;
   return typeof c === 'string' ? c : Array.isArray(c) ? textOf(c) : '';
 }
+// Slack names, from what the Slack tools returned in this session (never links from there, only
+// labels): "Channel: #name (ID: C…)" lines of searches and channel reads name a channel; a
+// slack_read_thread result's first message titles that thread.
+const CHAN_RE = /Channel:\s*#?([\w.-]+)\s*\(ID:\s*([CG][A-Z0-9]{8,})\)/g;
+const READ_THREAD = /slack_read_thread$/;
+function threadTitle(text) {
+  let t = String(text || '');
+  try { const o = JSON.parse(t); if (o && typeof o.messages === 'string') t = o.messages; } catch (_) {}
+  // "<Author line>: [name <mail>]" then the message quoted with "> ": the first quoted line with words
+  for (const line of t.split('\n')) {
+    if (!/^\s*>/.test(line)) continue;
+    const x = line.replace(/^[>\s]+/, '')
+      .replace(/<@[A-Z0-9]+\|([^>]+)>/g, '@$1').replace(/<@[A-Z0-9]+>/g, '@someone').replace(/<!([^>|]+)(?:\|([^>]+))?>/g, (_, a, b) => b || '@' + a.split('^')[0])
+      .replace(/<(https?:[^|>]+)\|([^>]+)>/g, '$2').replace(/<(https?:[^>]+)>/g, '$1')
+      .replace(/[*_`~]/g, '').replace(/:[a-z0-9_+-]+:/g, '').replace(/\s+/g, ' ').trim();
+    if (x) return x.length > 80 ? x.slice(0, 79) + '…' : x;
+  }
+  return '';
+}
+function noteSlack(c, o) {
+  const blocks = Array.isArray(o.message.content) ? o.message.content : [];
+  for (const b of blocks) {
+    if (!b) continue;
+    if (b.type === 'tool_use' && READ_THREAD.test(b.name || '') && b.input && b.input.channel_id && b.input.message_ts) {
+      c.reads.set(b.id, String(b.input.channel_id) + '/' + String(b.input.message_ts).replace('.', ''));
+    }
+    if (b.type !== 'tool_result') continue;
+    const t = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? textOf(b.content) : '';
+    if (!t) continue;
+    let m; CHAN_RE.lastIndex = 0;
+    while ((m = CHAN_RE.exec(t))) c.names.set(m[2], m[1]);
+    const key = c.reads.get(b.tool_use_id);
+    if (key) { c.reads.delete(b.tool_use_id); const title = threadTitle(t); if (title) c.titles.set(key, title); }
+  }
+}
 // Each item keeps where it came up, for relevant(): `user` (the owner wrote it), `made` (the session
 // opened it), `said` (in how many of Claude's messages).
 function note(c, line) {
   let o; try { o = JSON.parse(line); } catch (_) { return; }
-  if (!o || (o.type !== 'user' && o.type !== 'assistant') || o.isMeta || !o.message) return;
+  if (!o || (o.type !== 'user' && o.type !== 'assistant') || !o.message) return;
+  noteSlack(c, o);
+  if (o.isMeta) return;
   const blocks = Array.isArray(o.message.content) ? o.message.content : [];
   const put = (text, mark) => {
     for (const it of extract(text)) {
@@ -94,7 +131,7 @@ function note(c, line) {
 function scanFile(file) {
   let st; try { st = fs.statSync(file); } catch (_) { return []; }
   let c = SCANS.get(file);
-  if (!c || st.size < c.size) { c = { size: 0, rest: '', items: new Map(), creating: new Set() }; SCANS.set(file, c); }
+  if (!c || st.size < c.size) { c = { size: 0, rest: '', items: new Map(), creating: new Set(), names: new Map(), titles: new Map(), reads: new Map() }; SCANS.set(file, c); }
   if (st.size > c.size) {
     const fd = fs.openSync(file, 'r');
     try {
@@ -107,14 +144,24 @@ function scanFile(file) {
         const whole = cut < 0 ? '' : text.slice(0, cut);
         c.rest = cut < 0 ? text : text.slice(cut + 1);
         for (const line of whole.split('\n')) {
-          if (!/https:\/\/|gh\s+pr\s+create|create_pull_request/.test(line)) continue;
+          if (!/https:\/\/|gh\s+pr\s+create|create_pull_request|\(ID: [CG][A-Z0-9]|slack_read_thread/.test(line) &&
+              !(c.reads.size && [...c.reads.keys()].some((id) => line.includes(id)))) continue;   // a thread read's result
           note(c, line);
         }
       }
     } finally { fs.closeSync(fd); }
     c.size = st.size;
   }
-  return [...c.items.values()].filter((x) => x.user || x.made || x.said);
+  const out = [...c.items.values()].filter((x) => x.user || x.made || x.said);
+  for (const x of out) {
+    if (x.kind !== 'slack') continue;
+    if (c.names.has(x.channel)) x.channelName = c.names.get(x.channel);
+    // the thread: the link's own message, or its parent when the link is a reply (?thread_ts=)
+    const tm = /thread_ts=(\d+)\.(\d+)/.exec(x.url);
+    const title = c.titles.get(x.channel + '/' + x.key.split('/')[2]) || (tm && c.titles.get(x.channel + '/' + tm[1] + tm[2]));
+    if (title) x.title = title;
+  }
+  return out;
 }
 // Is a PR this session's business? Its task branch's PR, one the owner pasted, one the session
 // opened, or one Claude kept coming back to. A PR Claude cited once or twice as an example (a past
@@ -212,10 +259,12 @@ function forSession(transcript, cwd) {
     }
     const s = (p.slack || []).find((x) => x && x.url && x.url.includes(it.channel) && x.url.includes(String(it.key.split('/')[2])));
     const sc = s || (p.slack || []).find((x) => x && x.url && x.url.includes('/' + it.channel + '/'));
-    return Object.assign(it, sc ? { channelName: sc.channel || '', from: s ? s.from || '' : '' } : {});
+    if (sc && sc.channel && !it.channelName) it.channelName = sc.channel;
+    if (s && s.from) it.from = s.from;
+    return it;
   });
   // the session's own first (its branches' PRs, its task's issue), then in the order they came up
   return out.sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0));
 }
 
-module.exports = { extract, scanFile, forSession, relevant, ciOf, prFacts };
+module.exports = { extract, scanFile, forSession, relevant, ciOf, prFacts, threadTitle };

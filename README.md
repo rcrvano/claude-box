@@ -108,8 +108,10 @@ clipboard goes both ways.
 **Context strip**: under the session's header, the pull requests, Slack threads and Jira issues the
 session deals with: links in what you and Claude wrote (not in what tools returned, such as a Slack search), plus a task folder's issue and the PRs of its
 branches. A PR counts only if it is the session's business: you pasted it, the session opened it (`gh pr create`) or Claude kept
-coming back to it (3+ messages); one Claude cited once or twice as an example, say during a review, is left out (the Current task card follows the same rule). A PR shows `#number`, its state as one letter (O open, D draft, M merged, C closed), CI, review and comments (repo and title on hover); a Slack thread its
-channel and author; a Jira issue its status (Slack and Jira details come from the Today panel). One
+coming back to it (3+ messages); one Claude cited once or twice as an example, say during a review, is left out (the Current task card follows the same rule). An open PR shows `#number`, what it needs in words (changes requested, CI failed, approved, waiting for review, CI running, draft),
+its title and comments; merged and closed PRs fold into one "N merged / closed" chip that shows them on a click. A Slack thread
+shows its channel and the thread's first message, taken from what the session's Slack tools returned (`Channel: #name (ID: …)`
+lines, a `slack_read_thread` result) or the Today panel; a Jira issue its status. One
 line while there is at most one of each, a line per kind once there are more. A click, or a click on
 such a link in the chat, opens it in the Browser tab (a PR or issue in its own tab of the session's
 window, Slack in the one tab of the shared window),
@@ -126,9 +128,10 @@ folder; when work would be lost (uncommitted changes, commits on no remote, file
 dialog lists it and asks first. Nothing is archived or deleted automatically. **Settings → Storage**
 lists the sessions by folder size, with Archive / Restore / Delete on each row; above them, what the
 box's folders take in all and the largest ones. The sizes come from a background walk (never `du`:
-it once jammed the file sharing with the host) that touches one file at a time and pauses four
-times as long as it works, three minutes after a start and then every 6 hours; the **Box disk** bar
-in the sidebar footer shows the total and opens Storage on a click. The box sets Claude
+it once jammed the file sharing with the host) that touches one file at a time and pauses twice
+as long as it works, three minutes after a start and then every 6 hours; the **Box disk** bar
+in the sidebar footer shows the total (while the first walk runs, the count so far with a “…”) and
+opens Storage on a click. The box sets Claude
 Code's `cleanupPeriodDays` to 365 (unless you set it), so old conversations stay resumable for a year.
 The **Active** group lists every session, newest activity first, five at a time (**Load more** adds
 five more); a session marked **⋯ → Hide from Active** (a loop, a monitor) stays out of it.
