@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Android</title>
+<title>Device</title>
 <!-- The Android panel (scripts/web-device.js): the host's emulator or phone, shown by screenshots
      (adb screencap) a few times a second; click = tap, drag = swipe, hold = long press, typing goes in
      as text. Shown in a session's side panel; also opens on its own at /device/. -->
@@ -54,6 +54,12 @@
   const scr = $('scr'), msg = $('msg'), stage = $('stage'), kb = $('kb');
   let serial = '', devs = [], timer = 0, url = '', busy = false, lastOk = 0, frames = [], err = '';
 
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // iOS has Home and a back gesture, but no Recents or volume keys here
+  function platform() {
+    const d = devs.find((x) => x.serial === serial), io = d && d.platform === 'ios';
+    document.querySelectorAll('[data-key="APP_SWITCH"],[data-key="VOLUME_DOWN"],[data-key="VOLUME_UP"]').forEach((b) => { b.hidden = !!io; });
+  }
   function say(title, sub) {
     msg.innerHTML = title ? '<b></b><span></span>' : '';
     if (title) { msg.querySelector('b').textContent = title; msg.querySelector('span').innerHTML = sub || ''; }
@@ -73,12 +79,26 @@
       devs = (s.devices || []).filter((d) => d.state === 'device');
       const sel = $('dev'), keep = serial;
       sel.innerHTML = devs.map((d) => '<option></option>').join('');
-      devs.forEach((d, i) => { sel.options[i].value = d.serial; sel.options[i].textContent = (d.model || d.serial) + (d.emulator ? ' · emulator' : ''); });
+      devs.forEach((d, i) => { sel.options[i].value = d.serial; sel.options[i].textContent = (d.platform === 'ios' ? ' iOS · ' : '🤖 ') + (d.model || d.serial) + (d.platform !== 'ios' && d.emulator ? ' · emulator' : ''); });
       serial = devs.some((d) => d.serial === keep) ? keep : (devs[0] ? devs[0].serial : '');
       sel.value = serial; sel.disabled = devs.length < 2;
-      if (!s.enabled) say('Android is off', 'Start the box with <code>./claude-box --android</code>: it starts the emulator on this computer and connects the box to it.');
-      else if (s.error) say('No adb server', 'The box looks for it at <code>' + (s.host || '') + '</code>. On the host run <code>./claude-box --android</code> again.');
-      else if (!serial) say('No device yet', (s.devices || []).length ? 'A device is there but not ready (' + s.devices.map((d) => d.state).join(', ') + '): booting, or waiting for USB debugging to be allowed.' : 'The emulator is starting (a minute on the first boot), or none runs: <code>./claude-box --android</code> on the host.');
+      platform();
+      const sims = (s.devices || []).filter((d) => d.platform === 'ios' && d.state !== 'device');
+      const hints = (s.iosHints || []).map((h) => '<br>' + esc(h)).join('');
+      if (!s.enabled) say('No devices', 'Start the box with <code>./claude-box --android</code> (the Android emulator) or <code>./claude-box --ios</code> (the iOS Simulator, on a Mac).');
+      else if (!serial) {
+        let t = 'No device yet', sub = '';
+        if (s.android && s.error) sub += 'Android: no adb server at <code>' + esc(s.host || '') + '</code>: run <code>./claude-box --android</code> on the host again.<br>';
+        else if (s.android) sub += (s.devices || []).some((d) => d.platform === 'android') ? 'Android: a device is there but not ready (booting, or USB debugging not allowed yet).<br>' : 'Android: the emulator is starting (a minute on the first boot), or none runs.<br>';
+        if (s.ios && s.iosError) sub += 'iOS: ' + esc(s.iosError) + '<br>';
+        else if (s.ios && sims.length) sub += 'iOS: <button type="button" id="boot">Start the iPhone simulator</button> (' + esc(sims[0].model) + ')<br>';
+        say(t, sub + hints);
+        const b = $('boot');
+        if (b) b.onclick = () => { b.disabled = true; b.textContent = 'Booting… (up to a minute)';
+          fetch('boot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serial: sims[0].serial }) })
+            .then((r) => r.json()).then((x) => { if (x.error) throw new Error(x.error); return loadStatus(); }).then(soon)
+            .catch((e) => { b.disabled = false; b.textContent = 'Start the iPhone simulator'; $('info').textContent = e.message; }); };
+      }
       return !!serial;
     }).catch(() => { say('The box does not answer', 'Reconnecting…'); return false; });
   }
@@ -142,7 +162,7 @@
   $('type').addEventListener('click', () => { kb.focus(); });       // brings up the on-screen keyboard on a tablet
 
   document.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => post({ type: 'key', key: b.dataset.key })));
-  $('dev').addEventListener('change', (e) => { serial = e.target.value; soon(); });
+  $('dev').addEventListener('change', (e) => { serial = e.target.value; platform(); soon(); });
   $('shot').addEventListener('click', () => { if (serial) location.href = 'screen?download=1&serial=' + encodeURIComponent(serial); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
 

@@ -10,15 +10,27 @@
 //   GET  /device/screen?serial=S[&download=1]   a PNG of the screen (screencap), cached for a moment
 //   POST /device/input {serial, type: tap|swipe|text|key, ...}
 // The panel is the owner's (browser login): the sessions drive the device with adb directly.
+//
+// With ./claude-box --ios (a Mac) the same panel shows the iOS Simulator too: its devices come from
+// the helper scripts/ios-host.py on the Mac (IOS_HOST_URL, token in ~/.claude/.ios-host-token), with
+// serials "ios:<udid>"; screens, taps and keys go there instead of to adb.
+//   POST /device/boot {serial?}   boots a simulator (the "claude-box" iPhone when none is named)
 const net = require('net');
 const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
 
 const ENABLED = process.env.WEB_ANDROID === '1';
+const IOS_ON = process.env.WEB_IOS === '1';
+const IOS_URL = process.env.IOS_HOST_URL || 'http://host.docker.internal:7690';
+const IOS_TOKEN_FILE = process.env.IOS_TOKEN_FILE || path.join(os.homedir(), '.claude', '.ios-host-token');
 const HOST = process.env.ANDROID_ADB_HOST || '127.0.0.1';
 const PORT = parseInt(process.env.ANDROID_ADB_PORT || '5037', 10);
 const PAGE = process.env.CB_DEVICE_PAGE || '/usr/local/share/claude-web/device.html';
 const SCREEN_TTL = 200;        // ms: several viewers share one screencap
 const SERIAL_RE = /^[\w.:\-]{1,64}$/;
+const isIos = (s) => /^ios:/.test(s || '');
 const KEYS = new Set(['BACK', 'HOME', 'APP_SWITCH', 'ENTER', 'DEL', 'FORWARD_DEL', 'TAB', 'ESCAPE', 'MENU', 'POWER',
   'VOLUME_UP', 'VOLUME_DOWN', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'MOVE_HOME', 'MOVE_END', 'SPACE']);
 
@@ -77,10 +89,50 @@ function parseDevices(text) {
 
 function devices(opts) { return call('host:devices-l', null, Object.assign({ lengthPrefixed: true, timeout: 5000 }, opts)).then((b) => parseDevices(b.toString())); }
 
+// ---- iOS: the helper on the Mac ----
+function ios(method, p, body, opts) {
+  opts = opts || {};
+  let token = '';
+  try { token = fs.readFileSync(IOS_TOKEN_FILE, 'utf8').trim(); } catch (_) {}
+  return new Promise((resolve, reject) => {
+    const u = new URL(p, IOS_URL), data = body ? JSON.stringify(body) : null;
+    const req = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method,
+      headers: { 'x-cb-ios-token': token, 'content-type': 'application/json' } }, (res) => {
+      const chunks = [];
+      res.on('data', (d) => chunks.push(d));
+      res.on('end', () => {
+        const b = Buffer.concat(chunks);
+        if (res.statusCode === 200 && opts.binary) { resolve(b); return; }
+        let o; try { o = JSON.parse(b.toString() || '{}'); } catch (_) { o = { error: 'HTTP ' + res.statusCode }; }
+        if (res.statusCode !== 200) reject(new Error(o.error || 'HTTP ' + res.statusCode)); else resolve(o);
+      });
+    });
+    req.on('error', (e) => reject(new Error(e.code === 'ECONNREFUSED' ? 'the iOS helper does not run on the Mac (./claude-box --ios starts it)' : 'iOS helper: ' + e.message)));
+    req.setTimeout(opts.timeout || 30000, () => req.destroy(new Error('iOS helper: no answer')));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+function iosStatus() {
+  return ios('GET', '/status', null, { timeout: 15000 }).then((st) => {
+    const hints = [];
+    if (!st.xcode) hints.push('Xcode is not installed on the Mac');
+    else if (!(st.runtimes || []).length) hints.push('Xcode has no iOS Simulator runtime: xcodebuild -downloadPlatform iOS');
+    if (!st.axe) hints.push('taps and typing need AXe: brew install cameroncooke/axe/axe');
+    return { devices: (st.devices || []).map((d) => ({ serial: 'ios:' + d.udid, state: d.state === 'booted' ? 'device' : d.state,
+      model: d.name + ' · ' + d.runtime, platform: 'ios', emulator: true })), hints };
+  });
+}
+
 function status() {
-  if (!ENABLED) return Promise.resolve({ enabled: false });
-  return devices().then((d) => ({ enabled: true, host: HOST + ':' + PORT, devices: d }),
-    (e) => ({ enabled: true, host: HOST + ':' + PORT, devices: [], error: e.message }));
+  if (!ENABLED && !IOS_ON) return Promise.resolve({ enabled: false });
+  const and = ENABLED ? devices().then((d) => ({ devices: d.map((x) => Object.assign(x, { platform: 'android' })) }), (e) => ({ devices: [], error: e.message }))
+    : Promise.resolve({ devices: [] });
+  const io = IOS_ON ? iosStatus().catch((e) => ({ devices: [], iosError: e.message })) : Promise.resolve({ devices: [] });
+  return Promise.all([and, io]).then(([a, i]) => ({
+    enabled: true, android: ENABLED, ios: IOS_ON, host: HOST + ':' + PORT,
+    devices: a.devices.concat(i.devices), error: a.error, iosError: i.iosError, iosHints: i.hints || [],
+  }));
 }
 
 // the size of a PNG, from its IHDR
@@ -95,7 +147,9 @@ function screen(serial) {
   const c = shots.get(serial) || {};
   if (c.png && Date.now() - c.at < SCREEN_TTL) return Promise.resolve(c.png);
   if (c.busy) return c.busy;
-  c.busy = call('exec:screencap -p', serial, { timeout: 10000 }).then((png) => {
+  const grab = isIos(serial) ? ios('GET', '/screen?udid=' + encodeURIComponent(serial.slice(4)), null, { binary: true, timeout: 20000 })
+    : call('exec:screencap -p', serial, { timeout: 10000 });
+  c.busy = grab.then((png) => {
     if (!pngSize(png)) throw new Error('no picture from the device (is it booted?)');
     shots.set(serial, { at: Date.now(), png });
     return png;
@@ -120,6 +174,11 @@ function inputCmd(o) {
 }
 function input(o) {
   if (!SERIAL_RE.test((o && o.serial) || '')) return Promise.reject(new Error('bad serial'));
+  if (isIos(o.serial)) {
+    if (!['tap', 'swipe', 'text', 'key'].includes(o.type)) return Promise.reject(new Error('unknown input'));
+    shots.delete(o.serial);
+    return ios('POST', '/input', Object.assign({}, o, { udid: o.serial.slice(4), serial: undefined }));
+  }
   const cmd = inputCmd(o);
   if (!cmd) return Promise.reject(new Error('unknown input'));
   shots.delete(o.serial);
@@ -140,7 +199,17 @@ function route(path, req, res) {
     return true;
   }
   if (path === '/device/status') { status().then((s) => json(res, 200, s)); return true; }
-  if (!ENABLED) { json(res, 404, { error: 'Android is off: start the box with ./claude-box --android' }); return true; }
+  if (path === '/device/boot' && req.method === 'POST' && IOS_ON) {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      let o = {}; try { o = JSON.parse(body || '{}'); } catch (_) {}
+      const udid = isIos(o.serial) ? o.serial.slice(4) : '';
+      ios('POST', '/exec', { op: 'boot', udid }, { timeout: 330000 }).then((r) => json(res, 200, r), (e) => json(res, 400, { error: e.message }));
+    });
+    return true;
+  }
+  if (!ENABLED && !IOS_ON) { json(res, 404, { error: 'Android is off: start the box with ./claude-box --android' }); return true; }
   const q = new URL(req.url, 'http://x').searchParams;
   if (path === '/device/screen') {
     screen(q.get('serial')).then((png) => {
@@ -163,4 +232,4 @@ function route(path, req, res) {
   return true;
 }
 
-module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, enabled: () => ENABLED };
+module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, ios, enabled: () => ENABLED || IOS_ON };

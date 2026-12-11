@@ -139,7 +139,8 @@ COPY scripts/*.js /usr/local/lib/claude-web/
 RUN ln -sf /usr/local/lib/claude-web/web-serve.js /usr/local/bin/claude-web-serve \
  && ln -sf /usr/local/lib/claude-web/web-registry.js /usr/local/bin/claude-web-registry \
  && ln -sf /usr/local/lib/claude-web/cb-session.js /usr/local/bin/cb-session \
- && chmod +x /usr/local/lib/claude-web/web-serve.js /usr/local/lib/claude-web/web-registry.js /usr/local/lib/claude-web/cb-session.js
+ && ln -sf /usr/local/lib/claude-web/cb-ios.js /usr/local/bin/ios \
+ && chmod +x /usr/local/lib/claude-web/web-serve.js /usr/local/lib/claude-web/web-registry.js /usr/local/lib/claude-web/cb-session.js /usr/local/lib/claude-web/cb-ios.js
 
 # The two shell pieces: the ttyd landing picker (tmux) and the Claude hook (bell + tab title +
 # registry), plus the tmux config (set-titles -> tab title)

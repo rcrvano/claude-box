@@ -13,6 +13,7 @@
 #   claude-box --vscode    — this start with VS Code: a bigger image, a Code tab in each session
 #   claude-box --browser   — this start with a built-in browser (Chromium) in a Browser tab
 #   claude-box --android   — this start with Android: the emulator on this computer, adb in the box, a 📱 panel
+#   claude-box --ios       — this start with the iOS Simulator (macOS): the `ios` command in the box, a 📱 panel
 #   claude-box --install   — print how to add claude-box to PATH (changes nothing)
 #   claude-box --env NAME  — use .env.NAME instead of .env (or a path to an env file); combines with
 #                            the others. Each env file is its own box: own home-NAME/, name and ports
@@ -26,10 +27,10 @@ REPO="$(cd "$(dirname "$SELF")" && pwd -P)"
 CALLER_PWD="$PWD"
 PLACEHOLDER='/path/to/your/project'
 
-usage() { sed -n '2,18p' "$SELF" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,19p' "$SELF" | sed 's/^# \{0,1\}//'; }
 
 # ---------------------------------------------------------------- arguments
-action=start; want_tunnel=0; no_proxy=0; force_setup=0; docker_set=''; vscode=0; browser=0; android=0
+action=start; want_tunnel=0; no_proxy=0; force_setup=0; docker_set=''; vscode=0; browser=0; android=0; ios=0
 env_arg="${CLAUDE_BOX_ENV:-}"
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -49,6 +50,7 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     --vscode)                 vscode=1 ;;
     --browser)                browser=1 ;;
     --android)                android=1 ;;
+    --ios)                    ios=1 ;;
     --login)                  action=login ;;
     --install)                action=install ;;
     -h|--help)                action=help ;;
@@ -289,9 +291,15 @@ bind_name=$([ "$bind_ports" = 1 ] && echo "ports (bridge+mapping)" || echo "host
 # Desktop / Colima map it to the host's loopback), directly with the host network.
 if [ "$android" = 1 ]; then
   compose_files+=(-f docker-compose.android.yml)
-  if [ "$bind_ports" = 1 ]; then compose_files+=(-f docker-compose.android-ports.yml); export ANDROID_ADB_HOST=host.docker.internal
-  else export ANDROID_ADB_HOST=127.0.0.1; fi
+  if [ "$bind_ports" = 1 ]; then export ANDROID_ADB_HOST=host.docker.internal; else export ANDROID_ADB_HOST=127.0.0.1; fi
 fi
+# --ios: only for this start, only on a Mac; scripts/ios-host.py is the box's way to the Simulator
+if [ "$ios" = 1 ]; then
+  [ "$(uname -s)" = Darwin ] || { echo "claude-box: --ios needs macOS: the iOS Simulator runs only there" >&2; exit 2; }
+  compose_files+=(-f docker-compose.ios.yml)
+fi
+# Metro (Expo / React Native) on the host's loopback, for the emulator or the simulator to reach
+if { [ "$android" = 1 ] || [ "$ios" = 1 ]; } && [ "$bind_ports" = 1 ]; then compose_files+=(-f docker-compose.android-ports.yml); fi
 # A named instance is its own compose project too (the default project is the folder's name,
 # so two checkouts both called claude-box would otherwise be one project).
 name_set="$(env_get CLAUDE_BOX_NAME)"; name="$name_set"
@@ -425,6 +433,18 @@ recreate=()
 # connected; a failure here leaves the box itself starting, the 📱 panel then says what is missing
 if [ "$android" = 1 ]; then
   "$REPO/scripts/android-host.sh" ensure || echo "⚠ Android is not ready: see above, then $REPO/scripts/android-host.sh setup"
+fi
+# --ios: this box's token (in its home, for the container) registered with the helper, which serves
+# every box on this Mac from 127.0.0.1:7690; restarted on each start so a new version takes over
+if [ "$ios" = 1 ]; then
+  ios_state="${XDG_CACHE_HOME:-$HOME/.cache}/claude-box"; mkdir -p "$ios_state" "$box_home/.claude"
+  ios_tok="$box_home/.claude/.ios-host-token"
+  [ -s "$ios_tok" ] || (umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$ios_tok")
+  python3 "$REPO/scripts/ios-host.py" register --box "$name" --token-file "$ios_tok" --workspace "$(env_get PROJECT_DIR)"
+  if [ -f "$ios_state/ios-host.pid" ]; then kill "$(cat "$ios_state/ios-host.pid")" 2>/dev/null || true; sleep 0.3; fi
+  nohup python3 "$REPO/scripts/ios-host.py" serve >"$ios_state/ios-host.log" 2>&1 &
+  echo $! > "$ios_state/ios-host.pid"
+  python3 "$REPO/scripts/ios-host.py" setup || echo "⚠ iOS is not ready: see above, then ./claude-box --ios again"
 fi
 WEB_TUNNEL="$([ "$tunnel" = 1 ] && echo 1 || true)" dc up -d ${recreate[@]+"${recreate[@]}"} web
 
