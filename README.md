@@ -126,7 +126,8 @@ folder; when work would be lost (uncommitted changes, commits on no remote, file
 dialog lists it and asks first. Nothing is archived or deleted automatically. **Settings → Storage**
 lists the sessions by folder size, with Archive / Restore / Delete on each row. The box sets Claude
 Code's `cleanupPeriodDays` to 365 (unless you set it), so old conversations stay resumable for a year.
-The **Active (24 h)** group shows only once there are more than 15 sessions.
+The **Active** group lists every session, newest activity first, five at a time (**Load more** adds
+five more); a session marked **⋯ → Hide from Active** (a loop, a monitor) stays out of it.
 The login and password can be changed later in **Settings → Access**; they are kept as a scrypt hash
 in `home/.claude/web-auth.json`. An older `WEB_TERMINAL_PASSWORD` in `.env` still works until one is
 set in the UI. `--tunnel` refuses to start until a login exists.
