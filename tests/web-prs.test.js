@@ -403,3 +403,34 @@ test("files: file='*' serves every patch at once from the cached list", async ()
     assert.strictEqual(st.calls, 1, 'no extra gh call');
   } finally { clean(); }
 });
+
+test('view: the timeline holds commits, bare approvals and the merge; threads carry their code', async () => {
+  const prv = Object.assign({}, PRV, {
+    state: 'MERGED', mergedAt: '2026-12-06T10:00:00Z', mergedBy: { login: 'lee' }, createdAt: '2026-12-01T10:00:00Z', additions: 12, deletions: 3,
+    commits: [{ oid: 'abcdef1234', messageHeadline: 'feat: x', committedDate: '2026-12-02T10:00:00Z', authors: [{ login: 'dev' }] }],
+    reviews: [{ id: 'R1', author: { login: 'kim' }, state: 'APPROVED', body: '', submittedAt: '2026-12-05T09:00:00Z' }],
+  });
+  const st = fakeRun({ prv });
+  const { prs, clean } = fresh(st);
+  try {
+    await prs.view(URL_).when;
+    const d = prs.view(URL_).data;
+    assert.deepStrictEqual(d.timeline.map((e) => e.kind + ':' + (e.by || '')), ['commit:dev', 'review:kim', 'merged:lee']);
+    assert.strictEqual(d.timeline[0].sha, 'abcdef1');
+    assert.strictEqual(d.timeline[1].id, 'R1');
+    assert.strictEqual(d.mergedBy, 'lee');
+    assert.strictEqual(d.additions, 12);
+  } finally { clean(); }
+});
+
+test('mapThreads: the side, the review it belongs to and the last lines of its hunk', () => {
+  const { mapThreads } = require('../scripts/web-prs.js');
+  const hunk = '@@ -1,12 +1,12 @@\n' + Array.from({ length: 11 }, (_, i) => ' line' + i).join('\n');
+  const [t] = mapThreads([{ path: 'a.js', line: null, originalLine: 7, diffSide: 'LEFT', isResolved: false,
+    comments: { nodes: [{ author: { login: 'x' }, body: 'b', createdAt: '', diffHunk: hunk, pullRequestReview: { id: 'R9' } }] } }]);
+  assert.strictEqual(t.line, 7, 'an outdated thread falls back to its original line');
+  assert.strictEqual(t.side, 'LEFT');
+  assert.strictEqual(t.review, 'R9');
+  assert.strictEqual(t.hunk.split('\n').length, 8);
+  assert.ok(t.hunk.endsWith(' line10'));
+});

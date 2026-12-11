@@ -12,11 +12,17 @@ const { execFile } = require('child_process');
 
 const PR_URL = /github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/;
 const FILE_CAP = 300;
-const VIEW_FIELDS = 'url,number,title,state,isDraft,author,baseRefName,headRefName,commits,labels,body,updatedAt,reviewDecision,reviews,reviewRequests,mergeStateStatus,statusCheckRollup,comments';
+const VIEW_FIELDS = 'url,number,title,state,isDraft,author,baseRefName,headRefName,commits,labels,body,updatedAt,reviewDecision,reviews,reviewRequests,mergeStateStatus,statusCheckRollup,comments,createdAt,mergedAt,mergedBy,closedAt,additions,deletions,changedFiles';
 const THREADS_Q = 'query($owner:String!,$name:String!,$num:Int!){repository(owner:$owner,name:$name){pullRequest(number:$num)'
-  + '{reviewThreads(first:50){nodes{isResolved,isOutdated,path,line,comments(first:20){nodes{author{login},body,createdAt}}}}}}}';
+  + '{reviewThreads(first:50){nodes{isResolved,isOutdated,path,line,originalLine,diffSide,comments(first:20){nodes{author{login},body,createdAt,diffHunk,pullRequestReview{id}}}}}}}}';
 const BODY_MAX = 4000;
-const CONV_MAX = 100, CONV_BODY_MAX = 3000;   // the conversation: newest CONV_MAX entries
+const CONV_MAX = 100, CONV_BODY_MAX = 3000;
+const TIMELINE_MAX = 300, HUNK_LINES = 8;   // the Conversation tab's events; code shown above a review thread
+// the last lines of a review comment's diff hunk: the code the thread is about
+function hunkTail(h) {
+  const lines = String(h || '').replace(/\r/g, '').split('\n').filter((l) => l !== '');
+  return lines.slice(-HUNK_LINES).map((l) => l.slice(0, 400)).join('\n');
+}   // the conversation: newest CONV_MAX entries
 
 const clip = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; };
 const msg = (er) => String((er && er.message) || er || 'gh failed');
@@ -85,7 +91,10 @@ function mapChecks(rollup) {
 function mapThreads(nodes) {
   const arr = Array.isArray(nodes) ? nodes : (nodes && nodes.nodes) || [];
   return arr.map((t) => ({
-    path: t.path || '', line: t.line || 0, resolved: !!t.isResolved, outdated: !!t.isOutdated,
+    path: t.path || '', line: t.line || t.originalLine || 0, resolved: !!t.isResolved, outdated: !!t.isOutdated,
+    side: t.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
+    hunk: hunkTail((((t && t.comments) || {}).nodes || [{}])[0] && t.comments.nodes[0].diffHunk),
+    review: (((((t && t.comments) || {}).nodes || [])[0] || {}).pullRequestReview || {}).id || '',
     comments: (((t && t.comments) || {}).nodes || []).map((c) => ({
       by: (c.author && c.author.login) || '', body: clip(c.body, 1000), at: c.createdAt || '',
     })),
@@ -102,7 +111,8 @@ function threadsFromRest(list) {
     const root = (c.in_reply_to_id && byRoot.get(c.in_reply_to_id)) || null;
     if (root) root.comments.push(comment);
     else {
-      const t = { path: c.path || '', line: c.line || 0, resolved: false, approx: true, comments: [comment] };
+      const t = { path: c.path || '', line: c.line || c.original_line || 0, resolved: false, approx: true,
+        side: c.side === 'LEFT' ? 'LEFT' : 'RIGHT', hunk: hunkTail(c.diff_hunk), review: '', comments: [comment] };
       roots.push(t);
       if (c.id != null) byRoot.set(c.id, t);
     }
@@ -140,6 +150,23 @@ function toView(p, v, th) {
       by: (r.author && r.author.login) || '', body: clip(r.body, CONV_BODY_MAX), at: r.submittedAt || r.createdAt || '' });
   }
   conv.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  // the Conversation tab: commits, comments, every review (a bare approval too), merge or close
+  const tl = [];
+  for (const c of v.commits || []) {
+    const a = (c.authors || [])[0] || {};
+    tl.push({ kind: 'commit', sha: String(c.oid || '').slice(0, 7), msg: clip(c.messageHeadline, 200), by: a.login || a.name || '', at: c.committedDate || c.authoredDate || '' });
+  }
+  for (const c of v.comments || []) {
+    if (c && String(c.body || '').trim()) tl.push({ kind: 'comment', by: (c.author && c.author.login) || '', body: clip(c.body, CONV_BODY_MAX), at: c.createdAt || '' });
+  }
+  for (const r of v.reviews || []) {
+    if (!r) continue;
+    const st = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', COMMENTED: 'commented', DISMISSED: 'dismissed' }[r.state] || String(r.state || '').toLowerCase();
+    tl.push({ kind: 'review', id: r.id || '', state: st, by: (r.author && r.author.login) || '', body: clip(r.body, CONV_BODY_MAX), at: r.submittedAt || r.createdAt || '' });
+  }
+  if (v.mergedAt) tl.push({ kind: 'merged', by: (v.mergedBy && v.mergedBy.login) || '', at: v.mergedAt });
+  else if (v.state === 'CLOSED' && v.closedAt) tl.push({ kind: 'closed', at: v.closedAt });
+  tl.sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const gql = (th && th.gql && th.gql.data && th.gql.data.repository && th.gql.data.repository.pullRequest) || {};
   const threads = th && th.rest ? threadsFromRest(th.rest) : mapThreads(gql.reviewThreads);
   return {
@@ -155,6 +182,9 @@ function toView(p, v, th) {
     body: clip(v.body, BODY_MAX),
     threads,
     conversation: conv.slice(-CONV_MAX),
+    timeline: tl.slice(-TIMELINE_MAX),
+    createdAt: v.createdAt || '', mergedAt: v.mergedAt || '', mergedBy: (v.mergedBy && v.mergedBy.login) || '',
+    additions: v.additions || 0, deletions: v.deletions || 0, changedFiles: v.changedFiles || 0,
     updatedAt: v.updatedAt || '',
   };
 }

@@ -62,3 +62,14 @@ test('p.prview joins the fview/tview/cview/wview flag conventions', () => {
   assert.match(html, /!p\.wview && !p\.prview/, 'activate hides the chat/term views under prview');
   assert.match(prBlock, /prRender\(p\)/, 'activate/ctx refresh re-render through prRender');
 });
+
+test('the PR tab is laid out as GitHub does: Overview / Conversation / Files changed', () => {
+  assert.match(prBlock, /data-ptab="'\+t\[0\]\+'"/, 'tabs switch by data-ptab');
+  for (const t of ['overview', 'conversation', 'files']) assert.ok(prBlock.includes("'" + t + "'"), 'tab ' + t);
+  assert.match(prBlock, /clientWidth<760\?'overview':'conversation'/, 'the narrow pane opens on Overview, a wide one on Conversation');
+  assert.match(prBlock, /function prDiffRows\(/, 'diffs carry old / new line numbers');
+  assert.match(prBlock, /class="dthr"/, 'a review thread sits under its line in the diff');
+  assert.match(prBlock, /function prTree\(/, 'Files changed has a file tree');
+  assert.match(prBlock, /Needs an answer/, 'Overview lists what waits for an answer');
+  assert.match(html, /@container \(min-width:820px\)/, 'the tree and the side column appear only when the pane is wide');
+});

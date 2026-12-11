@@ -425,6 +425,79 @@
   #prv .dl.del .tx{background:var(--del);color:var(--delt)}
   #prv .dl.hunk .tx{background:var(--hover);color:var(--slate)}
   #prv .pfoot{display:flex;gap:10px;margin-top:14px}
+  /* the PR tab as GitHub lays it out: header, tabs (Overview / Conversation / Files changed) */
+  #prv{container-type:inline-size}
+  #prv code{font:12px var(--mono);background:var(--hover);border-radius:5px;padding:1px 5px}
+  #prv .a{color:var(--ok)} #prv .d{color:var(--bad)} #prv .ago{color:var(--mute);font-size:12px}
+  #prv .prhd{margin:0 0 12px}
+  #prv .prt{font:600 20px/1.3 var(--sans);color:var(--ink);overflow-wrap:anywhere} #prv .prn{color:var(--mute);font-weight:400}
+  #prv .prm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font:13px var(--sans);color:var(--slate)} #prv .prm b{color:var(--ink)}
+  #prv .prm .pill.tint{background:#8250df;color:#fff} #prv .prm .pill.ok{background:var(--ok);color:#fff} #prv .prm .pill{font-size:12.5px;padding:4px 11px}
+  #prv .prbt{margin-left:auto;display:flex;gap:6px}
+  #prv .prtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 14px;align-items:flex-end;overflow-x:auto}
+  #prv .prtab{border:1px solid transparent;border-bottom:0;background:none;padding:8px 12px;font:500 13.5px var(--sans);color:var(--slate);cursor:pointer;border-radius:8px 8px 0 0;margin-bottom:-1px;white-space:nowrap}
+  #prv .prtab:hover{color:var(--ink)}
+  #prv .prtab.on{border-color:var(--line);background:var(--panel);color:var(--ink);font-weight:600;border-bottom:1px solid var(--panel)}
+  #prv .prtab .n{background:var(--hover);border-radius:999px;padding:0 7px;font-size:11.5px;margin-left:6px}
+  #prv .prdelta{margin-left:auto;padding:8px 2px;font:600 12.5px var(--mono);white-space:nowrap}
+  #prv .ptiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 14px}
+  @container (max-width:520px){ #prv .ptiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  #prv .ptile{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel);text-align:left;cursor:pointer;font:inherit;color:inherit}
+  #prv .ptile:hover{border-color:var(--focus)}
+  #prv .ptile .k{font:12px var(--sans);color:var(--mute)} #prv .ptile .v{font:600 15px var(--sans);color:var(--ink);margin-top:2px}
+  #prv .ptile.ok .v{color:var(--ok)} #prv .ptile.bad .v{color:var(--bad)} #prv .ptile.warn{background:var(--warn-bg);border-color:var(--needs)} #prv .ptile.warn .v{color:var(--needs)}
+  #prv .pbox{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:0 0 14px;overflow:hidden}
+  #prv .pbox>.h,#prv details.pbox>summary{background:var(--hover);padding:8px 12px;font:600 13px var(--sans);color:var(--ink);display:flex;gap:8px;align-items:center;cursor:pointer}
+  #prv details.pbox .pdesc{padding:6px 12px 10px}
+  #prv .nrow{padding:9px 12px;border-top:1px solid var(--line);font:13px/1.5 var(--sans);color:var(--body);overflow-wrap:anywhere}
+  #prv .pbox>.h+.nrow{border-top:0} #prv .nb.re{color:var(--slate);margin-top:2px}
+  #prv .lnk,#prv .tpath{border:0;background:none;padding:0;color:var(--iris);font:12px var(--mono);cursor:pointer;text-align:left}
+  #prv .lnk:hover,#prv .tpath:hover{text-decoration:underline}
+  #prv .fmini{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 12px;padding:9px 12px;font:12px var(--mono);align-items:center}
+  #prv .fmini .lnk{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--body)}
+  #prv .pbar{display:inline-flex;gap:1px;flex:none} #prv .pbar i{width:7px;height:7px;border-radius:1px;background:var(--line)} #prv .pbar i.g{background:var(--ok)} #prv .pbar i.r{background:var(--bad)}
+  #prv .prgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+  @container (min-width:820px){ #prv .prgrid{grid-template-columns:minmax(0,1fr) 220px} }
+  #prv .tl{position:relative;padding-left:24px} #prv .tl::before{content:'';position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
+  #prv .tcard{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel);margin:0 0 14px;overflow:hidden}
+  #prv .tcard.op{border-color:var(--iris)} #prv .tcard.op .tch{background:var(--tint)}
+  #prv .tch{padding:8px 12px;background:var(--hover);border-bottom:1px solid var(--line);font:13px var(--sans);color:var(--slate)} #prv .tch b{color:var(--ink)}
+  #prv .tcb{padding:8px 12px;font:13.5px/1.55 var(--sans);color:var(--body);overflow-wrap:anywhere}
+  #prv .tev{position:relative;display:flex;align-items:center;gap:9px;margin:0 0 14px -24px;font:13px var(--sans);color:var(--slate);min-width:0} #prv .tev b{color:var(--ink)}
+  #prv .ti{flex:none;width:22px;height:22px;border-radius:50%;background:var(--hover);box-shadow:0 0 0 3px var(--bg,#fff);display:grid;place-items:center;font-size:11px;color:var(--slate);position:relative}
+  #prv .ti.ok{background:var(--ok);color:#fff} #prv .ti.bad{background:var(--bad);color:#fff} #prv .ti.mg{background:#8250df;color:#fff}
+  #prv .tcommits{margin:-8px 0 14px;font:12.5px var(--sans);color:var(--body)}
+  #prv .tcm{display:flex;gap:8px;align-items:baseline;padding:2px 0;min-width:0} #prv .tcm .m{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #prv .tcm .by{color:var(--mute)}
+  #prv .tthr{padding:10px} #prv .tthr .thr,#prv .dthr .thr{margin:0}
+  #prv .thunk{border-bottom:1px solid var(--line);overflow-x:auto} #prv .thunk .dr{grid-template-columns:minmax(0,1fr)}
+  #prv .thw{font:12.5px var(--sans);color:var(--mute);margin-bottom:2px} #prv .thw b{color:var(--ink)}
+  #prv .tend{border:1px solid var(--line);border-radius:9px;padding:11px 14px;font:13px var(--sans);color:var(--slate);background:var(--panel)} #prv .tend b{color:var(--ink);font-size:14px}
+  #prv .tend.mg{border-color:#8250df} #prv .tend.bad{border-color:var(--bad)}
+  #prv .prside{font:12.5px var(--sans);color:var(--body);min-width:0}
+  #prv .prside section{border-bottom:1px solid var(--line);padding:0 0 10px;margin:0 0 10px} #prv .prside .sh{font:600 12px var(--sans);color:var(--mute);margin:0 0 6px}
+  #prv .ckr{display:flex;gap:6px;padding:1px 0;min-width:0} #prv .ckr span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #prv .ftool{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;font:12.5px var(--sans);color:var(--slate)}
+  #prv .fx{margin-left:auto;display:inline-flex;gap:4px;flex-wrap:wrap}
+  #prv .fx button{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px 9px;font:12px var(--sans);color:var(--slate);cursor:pointer} #prv .fx button:hover{color:var(--ink);background:var(--hover)}
+  #prv .fgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px} #prv .ftree{display:none}
+  @container (min-width:820px){ #prv .fgrid{grid-template-columns:240px minmax(0,1fr)} #prv .ftree{display:block;position:sticky;top:0;align-self:start;max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--panel)} }
+  #prv .ftd{font:12.5px var(--sans);color:var(--slate);padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #prv .ftf{display:flex;gap:6px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:3px 6px;border-radius:6px;font:12.5px var(--sans);color:var(--body);cursor:pointer}
+  #prv .ftf:hover{background:var(--hover)} #prv .ftf .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #prv .ftf.vw .nm{color:var(--mute)}
+  #prv .ftf .st{width:10px;color:var(--mute);font-weight:700} #prv .ftf .st.added{color:var(--ok)} #prv .ftf .st.removed{color:var(--bad)} #prv .ftf .vk{color:var(--ok)}
+  #prv .fcm{font:11.5px var(--sans);color:var(--slate);white-space:nowrap} #prv .fcm.warn{color:var(--needs);font-weight:600}
+  #prv .fah .fp{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #prv .fah .fstat{margin-left:0}
+  #prv .dr{display:grid;grid-template-columns:46px 46px minmax(0,1fr);font:12px/1.6 var(--mono)}
+  #prv .dr .lo,#prv .dr .ln{text-align:right;padding-right:8px;color:var(--mute);background:var(--codebg);user-select:none}
+  #prv .dr .tx{padding:0 10px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body)}
+  #prv .dr.add .tx,#prv .dr.add .lo,#prv .dr.add .ln{background:var(--add)} #prv .dr.add .tx{color:var(--addt)}
+  #prv .dr.del .tx,#prv .dr.del .lo,#prv .dr.del .ln{background:var(--del)} #prv .dr.del .tx{color:var(--delt)}
+  #prv .dr.hk .tx{background:var(--hover);color:var(--slate)} #prv .dr.nl .tx{color:var(--mute)}
+  #prv .dthr{padding:10px;background:var(--codebg);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-family:var(--sans)}
+  #prv .fout{font:12px var(--sans);color:var(--mute);margin:2px 0 8px}
+  #prv .fout+.thr{margin-bottom:8px}
+  #prv .fa .fb{padding:0} #prv .fa .fb>.diff{border:0;border-radius:0} #prv .fa .fb>.fout,#prv .fa .fb>.thr{margin:8px} #prv .fa .fb>.prload{padding:14px 0}
+  #prv .dthr .tpath{display:none}
 
   #fmhost{position:absolute;inset:0;overflow:auto;padding:24px;display:none}
   #fmhost.on{display:block}
@@ -4466,35 +4539,6 @@ function prChecksPill(cks){
   if(pend) h+='<span class="pill warn">⏳ '+pend+'</span>';
   return h;
 }
-function prDiffText(patch){
-  return patch.split('\n').map(function(l){
-    var cls=l.slice(0,1)==='+'?'add':l.slice(0,1)==='-'?'del':l.slice(0,2)==='@@'?'hunk':'ctx';
-    return '<div class="dl '+cls+'"><span class="no"></span><span class="tx">'+esc(l)+'</span></div>';
-  }).join('');
-}
-function prFileBody(f){
-  if(!f.hasPatch) return '<div style="color:var(--mute);font:12px var(--sans);padding:6px">No text patch (binary or too large) - open it on GitHub.</div>';
-  var p=prPatch[f.path]||{s:'load'};
-  if(p.s==='err') return '<div style="color:var(--bad);font:12px var(--sans);padding:6px">Patch failed to load - try Refresh.</div>';
-  if(p.s!=='ok') return '<div class="prload">Loading patch…</div>';
-  return '<div class="diff">'+prDiffText(p.patch)+'</div>';
-}
-function prFilesHtml(){
-  var v=prViewedArr();
-  var head='<div class="sec">Files changed'+(prFiles?' <span class="pill">'+v.length+' of '+prFiles.list.length+' viewed</span>'+(prFiles.truncated?' <span class="pill warn">300+ files</span>':''):' <span class="pill">…</span>')+
-    (prFiles&&prFiles.list.length?'<span class="fx"><button type="button" data-act="fexpand">Expand all</button><button type="button" data-act="fcollapse">Collapse all</button></span>':'')+'</div>';
-  if(!prFiles) return head+'<div class="prload">Loading files…</div>';
-  var h=head;
-  prFiles.list.forEach(function(f){
-    var open=!!prFilesOpen[f.path];
-    if(open&&f.hasPatch&&!prPatch[f.path]) prFile(f.path);   // threads' files open pre-loaded
-    h+='<div class="fa'+(open?' open':'')+'"><div class="fah" data-fah="'+esc(f.path)+'"><span class="car">▶</span>'+esc(f.path)+
-      '<span class="fstat" style="color:var(--ok)">+'+f.additions+'</span><span class="fstat" style="color:var(--bad);margin-left:0">−'+f.deletions+'</span>'+
-      '<label class="pvw"><input type="checkbox" data-pvw="'+esc(f.path)+'"'+(v.indexOf(f.path)>=0?' checked':'')+'>viewed</label></div>'+
-      '<div class="fb">'+(open?prFileBody(f):'')+'</div></div>';
-  });
-  return h;
-}
 // GitHub-flavoured bits md() does not know, turned into plain markdown first: HTML comments (PR
 // templates) go, <details>/<summary> become a bold line, <br> a line break, task boxes ☐/☑, and
 // any other tag is dropped (md() escapes everything, so a tag would show as text). Pictures stay
@@ -4511,51 +4555,223 @@ function ghMd(src){
     .replace(/\n{3,}/g,'\n\n').trim();
   return '<div class="ghmd">'+md(t)+'</div>';
 }
-function prWhen(at){ return at?' <span style="color:var(--mute);font-size:11.5px">'+esc(String(at).slice(0,10))+'</span>':''; }
-function prConversation(data){
-  var cv=data.conversation||[];
-  if(!cv.length) return '';
-  var RS={approved:'<span style="color:var(--ok)">✓ approved</span>', changes:'<span style="color:var(--bad)">✗ changes requested</span>', commented:'reviewed'};
-  return cv.map(function(c){
-    return '<div class="conv"><div class="ch"><b>'+esc(c.by)+'</b>'+(c.kind==='review'?(RS[c.state]||esc(c.state||'review')):'commented')+prWhen(c.at)+'</div>'+
-      '<div class="cb">'+ghMd(c.body)+'</div></div>';
-  }).join('');
+// the tab shown: 'overview' (status, what needs an answer, files at a glance), 'conversation' (the
+// timeline, GitHub's first tab) or 'files' (tree + diffs with the review threads under their lines);
+// until one is picked it goes by the pane's width
+var prTab=null;
+function prTabNow(){ return prTab || ($('prv').clientWidth<760?'overview':'conversation'); }
+function prAgo(at){
+  var t=Date.parse(at||''); if(!t) return '';
+  var d=Math.max(0,(Date.now()-t)/1000);
+  var s=d<90?'just now':d<3600?Math.round(d/60)+'m ago':d<86400?Math.round(d/3600)+'h ago':d<86400*30?Math.round(d/86400)+'d ago':String(at).slice(0,10);
+  return '<span class="ago" title="'+esc(new Date(t).toLocaleString())+'">'+s+'</span>';
 }
-function prThreads(data){
-  var th=(data.threads||[]).slice().sort(function(a,b){ return (a.resolved?1:0)-(b.resolved?1:0); });
-  if(!th.length) return '';
-  var h='';
-  th.forEach(function(t){
-    h+='<div class="thr'+(t.resolved?' res':'')+'"><div class="thrhead">'+(t.resolved?'<span class="tres">✔ Resolved</span>':'<span class="topen">Unresolved</span>')+
-      '<span style="font-family:var(--mono);font-size:11.5px">'+esc(t.path)+(t.line?':'+t.line:'')+(t.outdated?' · outdated':'')+'</span>'+
-      '<span style="margin-left:auto;color:var(--mute)">'+t.comments.length+'</span></div>';
-    t.comments.forEach(function(c){ h+='<div class="thrc"><b>'+esc(c.by)+'</b>'+prWhen(c.at)+ghMd(c.body)+'</div>'; });
-    h+='</div>';
+function prUnres(d){ return (d.threads||[]).filter(function(t){ return !t.resolved && !t.approx; }); }
+function prChecksSum(cks){
+  var o={bad:0,pend:0,ok:0,total:(cks||[]).length};
+  (cks||[]).forEach(function(c){ if(c.state==='pending') o.pend++; else if(c.conclusion&&/FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED/.test(c.conclusion)) o.bad++; else o.ok++; });
+  return o;
+}
+function prCheckIcon(c){
+  return c.state==='pending'?'<span style="color:var(--needs)">●</span>':c.conclusion&&/FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED/.test(c.conclusion)?'<span style="color:var(--bad)">✗</span>':
+    /SKIPPED|NEUTRAL/.test(c.conclusion||'')?'<span style="color:var(--mute)">⊘</span>':'<span style="color:var(--ok)">✓</span>';
+}
+// GitHub's five squares: how big the change is, and how much of it is added vs removed
+function prBar(a,d){
+  var t=a+d, n=t?Math.min(5,Math.max(1,Math.ceil(Math.log(t+1)/Math.log(3)))):0, g=t?Math.round(n*a/t):0, h='';
+  for(var i=0;i<5;i++) h+='<i class="'+(i<g?'g':i<n?'r':'')+'"></i>';
+  return '<span class="pbar">'+h+'</span>';
+}
+function prTotals(d){
+  if(prFiles&&prFiles.list.length) return prFiles.list.reduce(function(s,f){ s.a+=f.additions; s.d+=f.deletions; return s; }, {a:0,d:0,n:prFiles.list.length});
+  return {a:d.additions||0, d:d.deletions||0, n:d.changedFiles||0};
+}
+function prThreadCard(t, withCode){
+  var n=t.comments.length;
+  var h='<div class="thr'+(t.resolved?' res':'')+'"><div class="thrhead">'+
+    (t.approx?'':t.resolved?'<span class="tres">✔ Resolved</span>':'<span class="topen">Unresolved</span>')+
+    (t.outdated?'<span class="pill">outdated</span>':'')+
+    '<button type="button" class="tpath" data-goto="'+esc(t.path)+'" title="Show in Files changed">'+esc(t.path)+(t.line?':'+t.line:'')+'</button>'+
+    '<span style="margin-left:auto;color:var(--mute)">'+n+' comment'+(n===1?'':'s')+'</span></div>';
+  if(withCode && t.hunk) h+='<div class="thunk">'+t.hunk.split('\n').map(function(l){
+    var c=l.charAt(0); return '<div class="dr '+(l.slice(0,2)==='@@'?'hk':c==='+'?'add':c==='-'?'del':'')+'"><span class="tx">'+esc(l)+'</span></div>'; }).join('')+'</div>';
+  t.comments.forEach(function(c){ h+='<div class="thrc"><div class="thw"><b>'+esc(c.by)+'</b> '+prAgo(c.at)+'</div>'+ghMd(c.body)+'</div>'; });
+  return h+'</div>';
+}
+// a patch as rows with old / new line numbers; a review thread goes right under the line it is on
+function prDiffRows(patch, ths){
+  var o=0, n=0, h='', byNew={}, byOld={}, used={};
+  ths.forEach(function(t,i){ if(!t.line) return; var m=t.side==='LEFT'?byOld:byNew; (m[t.line]=m[t.line]||[]).push(i); });
+  String(patch||'').split('\n').forEach(function(l){
+    var c=l.charAt(0), lo='', ln='', cls='', m;
+    if(l.slice(0,2)==='@@'){
+      m=/^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l); if(m){ o=+m[1]; n=+m[2]; }
+      h+='<div class="dr hk"><span class="lo"></span><span class="ln"></span><span class="tx">'+esc(l)+'</span></div>'; return;
+    }
+    if(c==='+'){ ln=n++; cls='add'; } else if(c==='-'){ lo=o++; cls='del'; } else if(c==='\\') cls='nl'; else { lo=o++; ln=n++; }
+    h+='<div class="dr '+cls+'"><span class="lo">'+lo+'</span><span class="ln">'+ln+'</span><span class="tx">'+esc(l)+'</span></div>';
+    var hits=[]; if(ln!=='') hits=hits.concat(byNew[ln]||[]); if(lo!=='') hits=hits.concat(byOld[lo]||[]);
+    hits.forEach(function(i){ if(used[i]) return; used[i]=1; h+='<div class="dthr">'+prThreadCard(ths[i], false)+'</div>'; });
   });
+  return { html:h, used:used };
+}
+function prFileBody(f, ths){
+  if(!f.hasPatch) return '<div class="fout">No text patch (binary or too large): open it on GitHub.</div>'+ths.map(function(t){ return prThreadCard(t,true); }).join('');
+  var p=prPatch[f.path]||{s:'load'};
+  if(p.s==='err') return '<div style="color:var(--bad);font:12px var(--sans);padding:6px">Patch failed to load - try Refresh.</div>';
+  if(p.s!=='ok') return '<div class="prload">Loading patch…</div>';
+  var r=prDiffRows(p.patch, ths), rest=ths.filter(function(_,i){ return !r.used[i]; });
+  return (rest.length?'<div class="fout">On lines outside this diff</div>'+rest.map(function(t){ return prThreadCard(t,true); }).join(''):'')+'<div class="diff">'+r.html+'</div>';
+}
+function prTree(list, th, v){
+  var root={d:{},f:[]}, cnt={}, un={};
+  list.forEach(function(f){ var n=root; f.path.split('/').slice(0,-1).forEach(function(p){ n=n.d[p]=n.d[p]||{d:{},f:[]}; }); n.f.push(f); });
+  th.forEach(function(t){ cnt[t.path]=(cnt[t.path]||0)+1; if(!t.resolved&&!t.approx) un[t.path]=1; });
+  function walk(n, dep){
+    var h='', pad='padding-left:'+(6+dep*12)+'px';
+    Object.keys(n.d).sort().forEach(function(k){
+      var name=k, c=n.d[k];
+      while(!c.f.length && Object.keys(c.d).length===1){ var k2=Object.keys(c.d)[0]; name+='/'+k2; c=c.d[k2]; }   // a/b/c in one row
+      h+='<div class="ftd" style="'+pad+'" title="'+esc(name)+'">▾ '+esc(name)+'</div>'+walk(c, dep+1);
+    });
+    n.f.forEach(function(f){
+      var vw=v.indexOf(f.path)>=0;
+      h+='<button type="button" class="ftf'+(vw?' vw':'')+'" data-goto="'+esc(f.path)+'" style="'+pad+'" title="'+esc(f.path)+'">'+
+        '<span class="st '+esc(f.status||'')+'">'+({added:'+',removed:'−',renamed:'→'}[f.status]||'•')+'</span><span class="nm">'+esc(f.path.split('/').pop())+'</span>'+
+        (cnt[f.path]?'<span class="fcm'+(un[f.path]?' warn':'')+'">💬'+cnt[f.path]+'</span>':'')+(vw?'<span class="vk">✓</span>':'')+'</button>';
+    });
+    return h;
+  }
+  return walk(root, 0);
+}
+function prFilesTab(d){
+  if(!prFiles) return '<div class="prload">Loading files…</div>';
+  var v=prViewedArr(), th=d.threads||[], L=prFiles.list;
+  var h='<div class="ftool"><span>'+v.filter(function(p){ return L.some(function(f){ return f.path===p; }); }).length+' of '+L.length+' viewed</span>'+
+    (prFiles.truncated?'<span class="pill warn">300+ files: the rest on GitHub</span>':'')+
+    (L.length?'<span class="fx"><button type="button" data-act="fexpand">Expand all</button><button type="button" data-act="fcollapse">Collapse all</button><button type="button" data-act="allviewed">Mark all viewed</button></span>':'')+'</div>';
+  if(!L.length) return h+'<div class="nocomm">No files changed.</div>';
+  h+='<div class="fgrid"><nav class="ftree">'+prTree(L, th, v)+'</nav><div class="flist">';
+  L.forEach(function(f){
+    var open=!!prFilesOpen[f.path], ths=th.filter(function(t){ return t.path===f.path; }), un=ths.some(function(t){ return !t.resolved&&!t.approx; });
+    if(open&&f.hasPatch&&!prPatch[f.path]) prFile(f.path);
+    h+='<div class="fa'+(open?' open':'')+'" data-fpath="'+esc(f.path)+'"><div class="fah" data-fah="'+esc(f.path)+'"><span class="car">▶</span><span class="fp">'+esc(f.path)+'</span>'+
+      (ths.length?'<span class="fcm'+(un?' warn':'')+'">💬 '+ths.length+'</span>':'')+
+      '<span class="fstat"><span class="a">+'+f.additions+'</span> <span class="d">−'+f.deletions+'</span></span>'+prBar(f.additions,f.deletions)+
+      '<label class="pvw"><input type="checkbox" data-pvw="'+esc(f.path)+'"'+(v.indexOf(f.path)>=0?' checked':'')+'>Viewed</label></div>'+
+      '<div class="fb">'+(open?prFileBody(f, ths):'')+'</div></div>';
+  });
+  return h+'</div></div>';
+}
+// Overview: the state in four tiles, what waits for an answer, the description, the files at a glance
+function prOverview(d){
+  var ck=prChecksSum(d.checks), un=prUnres(d), tot=prTotals(d), rv=d.reviewDecision, nrv=(d.reviewers||[]);
+  var rvTxt={approved:'✓ Approved',changes_requested:'✗ Changes',review_required:'Needed'}[rv]||(nrv.some(function(r){ return r.state==='approved'; })?'✓ Approved':nrv.length?'Waiting':'—');
+  var tiles=[
+    ['conversation','Checks', ck.bad?'✗ '+ck.bad+' failed':ck.pend?'● '+ck.pend+' running':ck.total?'✓ '+ck.ok+'/'+ck.total:'—', ck.bad?'bad':ck.pend?'warn':ck.total?'ok':''],
+    ['conversation','Review', rvTxt, /Approved/.test(rvTxt)?'ok':/Changes/.test(rvTxt)?'bad':''],
+    ['files','Threads', un.length?un.length+' open':(d.threads||[]).length?'all resolved':'none', un.length?'warn':''],
+    ['files','Files', '<span class="a">+'+tot.a+'</span> <span class="d">−'+tot.d+'</span>', '']];
+  var h='<div class="ptiles">'+tiles.map(function(t){ return '<button type="button" class="ptile '+t[3]+'" data-ptab="'+t[0]+'"><div class="k">'+t[1]+'</div><div class="v">'+t[2]+'</div></button>'; }).join('')+'</div>';
+  // what waits: open threads, and reviewers whose last word is "changes requested"
+  var asks=[];
+  (d.reviewers||[]).filter(function(r){ return r.state==='changes'; }).forEach(function(r){
+    var last=(d.timeline||[]).filter(function(e){ return e.kind==='review'&&e.by===r.login&&e.body; }).pop();
+    asks.push('<div class="nrow"><div class="thw"><b>'+esc(r.login)+'</b> requested changes'+(last?' '+prAgo(last.at):'')+'</div>'+(last?'<div class="nb">'+esc(String(last.body).replace(/\s+/g,' ').slice(0,280))+'</div>':'')+'</div>');
+  });
+  un.forEach(function(t){
+    var c0=t.comments[0]||{}, cl=t.comments[t.comments.length-1]||{};
+    asks.push('<div class="nrow"><div class="thw"><b>'+esc(c0.by||'')+'</b> on <button type="button" class="tpath" data-goto="'+esc(t.path)+'">'+esc(t.path.split('/').pop())+(t.line?':'+t.line:'')+'</button> '+prAgo(c0.at)+'</div>'+
+      '<div class="nb">'+esc(String(c0.body||'').replace(/\s+/g,' ').slice(0,280))+'</div>'+
+      (t.comments.length>1?'<div class="nb re">↳ <b>'+esc(cl.by||'')+'</b>: '+esc(String(cl.body||'').replace(/\s+/g,' ').slice(0,160))+'</div>':'')+'</div>');
+  });
+  h+='<div class="pbox"><div class="h">Needs an answer <span class="pill'+(asks.length?' warn':'')+'">'+asks.length+'</span></div>'+(asks.length?asks.join(''):'<div class="nrow" style="color:var(--mute)">Nothing waits: no open threads or change requests.</div>')+'</div>';
+  h+='<details class="pbox" open><summary>Description</summary><div class="pdesc">'+(String(d.body||'').trim()?ghMd(d.body):'<span style="color:var(--mute)">No description.</span>')+'</div></details>';
+  if(prFiles&&prFiles.list.length){
+    var L=prFiles.list.slice().sort(function(a,b){ return (b.additions+b.deletions)-(a.additions+a.deletions); }), cnt={};
+    (d.threads||[]).forEach(function(t){ cnt[t.path]=(cnt[t.path]||0)+1; });
+    h+='<div class="pbox"><div class="h">Files changed <span class="pill">'+L.length+'</span><button type="button" class="lnk" data-ptab="files" style="margin-left:auto">All files →</button></div><div class="fmini">'+
+      L.slice(0,8).map(function(f){ return '<button type="button" class="lnk" data-goto="'+esc(f.path)+'" title="'+esc(f.path)+'">'+esc(f.path)+(cnt[f.path]?' 💬':'')+'</button><span><span class="a">+'+f.additions+'</span> <span class="d">−'+f.deletions+'</span></span>'+prBar(f.additions,f.deletions); }).join('')+
+      (L.length>8?'<button type="button" class="lnk" data-ptab="files" style="color:var(--mute)">…'+(L.length-8)+' more</button><span></span><span></span>':'')+'</div></div>';
+  }
   return h;
 }
-function prCard(data){
-  var unres=(data.threads||[]).filter(function(t){ return !t.resolved; }).length;
-  var h='<div class="pcard"><div class="pchead">'+prBadge(data.state)+'<span class="pcttl">'+esc(data.title)+'</span>'+
-    '<span class="pcmeta">№'+data.number+' · '+esc(data.owner+'/'+data.repo)+' · <span class="mo">'+esc(data.head)+'</span> → <span class="mo">'+esc(data.base)+'</span> · '+data.commits+' commit'+(data.commits===1?'':'s')+'</span></div>';
-  h+='<div class="pcbody">';
-  if(data.mergeable==='CONFLICTING') h+='<div class="conflict">⛔ This branch has conflicts that must be resolved with '+esc(data.base)+'.</div>';
-  h+='<div class="pills">'+prChecksPill(data.checks)+
-    (function(){ var nc=(data.conversation||[]).length, nt=(data.threads||[]).length;
-      return '<span class="pill" title="Comments in the conversation · code review threads">💬 '+nc+' comment'+(nc===1?'':'s')+' · '+nt+' thread'+(nt===1?'':'s')+'</span>'+
-        (unres?'<span class="pill warn">'+unres+' unresolved</span>':''); })()+
-    (data.mergeable==='CONFLICTING'?'<span class="pill bad">⛔ conflict</span>':'')+
-    (data.reviewers||[]).map(function(rv){ return '<span class="pill">'+(rv.state==='approved'?'<span style="color:var(--ok)">✓</span> ':rv.state==='changes'?'<span style="color:var(--bad)">✗</span> ':'⏳ ')+esc(rv.login)+'</span>'; }).join('')+
-    '</div>';
-  h+='<div class="pdesc">'+(String(data.body||'').trim()?ghMd(data.body):'<span style="color:var(--mute)">No description.</span>')+'</div>';
-  h+='</div></div>';
-  var cv=prConversation(data), th=prThreads(data);
-  h+='<div class="sec">Conversation <span class="pill">'+(data.conversation||[]).length+'</span></div>'+(cv||'<div class="nocomm">No comments in the conversation.</div>');
-  h+='<div class="sec">Code review threads <span class="pill">'+(data.threads||[]).length+'</span></div>'+(th||'<div class="nocomm">No comments on the code.</div>');
-  h+=prFilesHtml();
-  h+='<div class="pfoot"><button class="btn" data-act="refresh">⟳ Refresh</button><button class="btn" data-act="gh">Open on GitHub ↗</button><button class="btn" data-act="allviewed">Mark all viewed</button></div>';
-  if(prErr) h='<div class="conflict" style="border-color:var(--line);background:var(--hover);color:var(--slate)">'+esc(prErr)+'</div>'+h;
+// Conversation: everything in time order on one line, as on GitHub
+function prTimeline(d){
+  var th=d.threads||[], tl=(d.timeline||[]).slice(), byRev={}, revIds={};
+  tl.forEach(function(e){ if(e.kind==='review'&&e.id) revIds[e.id]=1; });
+  th.forEach(function(t,i){
+    if(t.review&&revIds[t.review]) (byRev[t.review]=byRev[t.review]||[]).push(i);
+    else tl.push({kind:'thread', i:i, at:(t.comments[0]||{}).at||''});
+  });
+  tl.sort(function(a,b){ return String(a.at).localeCompare(String(b.at)); });
+  var h='<div class="tl"><div class="tcard op"><div class="tch"><b>'+esc(d.author||'')+'</b> opened this '+prAgo(d.createdAt)+'</div><div class="tcb">'+
+    (String(d.body||'').trim()?ghMd(d.body):'<span style="color:var(--mute)">No description.</span>')+'</div></div>';
+  var run=[];
+  function flush(){
+    if(!run.length) return;
+    h+='<div class="tev"><span class="ti">⎇</span><span>'+run.length+' commit'+(run.length===1?'':'s')+'</span></div><div class="tcommits">'+
+      run.slice(-15).map(function(c){ return '<div class="tcm"><code>'+esc(c.sha)+'</code><span class="m">'+esc(c.msg)+'</span><span class="by">'+esc(c.by)+'</span>'+prAgo(c.at)+'</div>'; }).join('')+
+      (run.length>15?'<div class="tcm" style="color:var(--mute)">…and '+(run.length-15)+' earlier</div>':'')+'</div>';
+    run=[];
+  }
+  tl.forEach(function(e){
+    if(e.kind==='commit'){ run.push(e); return; }
+    flush();
+    if(e.kind==='comment') h+='<div class="tcard"><div class="tch"><b>'+esc(e.by)+'</b> commented '+prAgo(e.at)+'</div><div class="tcb">'+ghMd(e.body)+'</div></div>';
+    else if(e.kind==='review'){
+      var mine=(e.id&&byRev[e.id])||[];
+      if(e.state==='commented'&&!e.body&&!mine.length) return;           // an empty review shell
+      var ic=e.state==='approved'?['ok','✓','approved these changes']:e.state==='changes'?['bad','✗','requested changes']:e.state==='dismissed'?['','⊘','review dismissed']:['','💬','reviewed'];
+      h+='<div class="tev"><span class="ti '+ic[0]+'">'+ic[1]+'</span><span><b>'+esc(e.by)+'</b> '+ic[2]+' '+prAgo(e.at)+'</span></div>';
+      if(e.body||mine.length) h+='<div class="tcard">'+(e.body?'<div class="tcb">'+ghMd(e.body)+'</div>':'')+
+        mine.map(function(i){ return '<div class="tthr">'+prThreadCard(th[i],true)+'</div>'; }).join('')+'</div>';
+    }
+    else if(e.kind==='thread'){
+      var t=th[e.i], c0=t.comments[0]||{};
+      h+='<div class="tev"><span class="ti">💬</span><span><b>'+esc(c0.by||'')+'</b> commented on <code>'+esc(t.path.split('/').pop())+'</code> '+prAgo(e.at)+'</span></div><div class="tcard"><div class="tthr">'+prThreadCard(t,true)+'</div></div>';
+    }
+    else if(e.kind==='merged') h+='<div class="tev"><span class="ti mg">⎇</span><span><b>'+esc(e.by)+'</b> merged into <code>'+esc(d.base)+'</code> '+prAgo(e.at)+'</span></div>';
+    else if(e.kind==='closed') h+='<div class="tev"><span class="ti bad">⊘</span><span>Closed '+prAgo(e.at)+'</span></div>';
+  });
+  flush();
+  var ck=prChecksSum(d.checks);
+  h+=d.state==='merged'?'<div class="tend mg"><b>Merged</b><div>The branch is in '+esc(d.base)+'.</div></div>':
+    d.state==='closed'?'<div class="tend bad"><b>Closed</b><div>Closed without merging.</div></div>':
+    '<div class="tend'+(d.mergeable==='CONFLICTING'||ck.bad?' bad':'')+'"><b>'+(d.mergeable==='CONFLICTING'?'⛔ Conflicts with '+esc(d.base):ck.bad?'✗ '+ck.bad+' check'+(ck.bad>1?'s':'')+' failing':ck.pend?'● Checks running':'Ready for review')+'</b>'+
+      '<div>'+(ck.total?ck.ok+' of '+ck.total+' checks passed':'No checks')+' · '+(prUnres(d).length?prUnres(d).length+' open thread'+(prUnres(d).length>1?'s':''):'no open threads')+'</div></div>';
+  return h+'</div>';
+}
+function prAside(d){
+  var ck=d.checks||[], th=d.threads||[], un=prUnres(d).length;
+  var h='<section><div class="sh">Reviewers</div>'+((d.reviewers||[]).length?d.reviewers.map(function(r){
+    return '<div class="ckr">'+(r.state==='approved'?'<span style="color:var(--ok)">✓</span>':r.state==='changes'?'<span style="color:var(--bad)">✗</span>':'<span style="color:var(--needs)">●</span>')+'<span>'+esc(r.login)+'</span></div>'; }).join(''):'<div style="color:var(--mute)">None</div>')+'</section>';
+  h+='<section><div class="sh">Checks</div>'+(ck.length?ck.slice(0,14).map(function(c){ return '<div class="ckr">'+prCheckIcon(c)+'<span title="'+esc(c.name)+'">'+esc(c.name)+'</span></div>'; }).join('')+(ck.length>14?'<div style="color:var(--mute)">…'+(ck.length-14)+' more</div>':''):'<div style="color:var(--mute)">None</div>')+'</section>';
+  h+='<section><div class="sh">Review threads</div>'+(th.length?(un?'<span style="color:var(--needs);font-weight:600">'+un+' open</span> · ':'')+(th.length-un)+' resolved':'<span style="color:var(--mute)">None</span>')+'</section>';
+  if((d.labels||[]).length) h+='<section><div class="sh">Labels</div>'+d.labels.map(function(l){ return '<span class="pill">'+esc(l)+'</span> '; }).join('')+'</section>';
   return h;
+}
+function prCard(d){
+  var tab=prTabNow(), tot=prTotals(d), nconv=(d.timeline||[]).filter(function(e){ return e.kind==='comment'||(e.kind==='review'&&e.body); }).length+(d.threads||[]).length;
+  var who=d.state==='merged'?'<b>'+esc(d.mergedBy||'')+'</b> merged '+d.commits+' commit'+(d.commits===1?'':'s')+' into <code>'+esc(d.base)+'</code> from <code>'+esc(d.head)+'</code> '+prAgo(d.mergedAt):
+    '<b>'+esc(d.author||'')+'</b> wants to merge '+d.commits+' commit'+(d.commits===1?'':'s')+' into <code>'+esc(d.base)+'</code> from <code>'+esc(d.head)+'</code>'+(d.createdAt?' · opened '+prAgo(d.createdAt):'');
+  var h='<div class="prhd"><div class="prt">'+esc(d.title)+' <span class="prn">#'+d.number+'</span></div>'+
+    '<div class="prm">'+prBadge(d.state)+'<span>'+who+'</span><span class="prbt"><button class="btn ghost" type="button" data-act="refresh" title="Fetch again">⟳ Refresh</button><button class="btn ghost" type="button" data-act="gh">GitHub ↗</button></span></div></div>';
+  h+='<div class="prtabs">'+[['overview','Overview',''],['conversation','Conversation',nconv],['files','Files changed',tot.n]].map(function(t){
+    return '<button type="button" class="prtab'+(t[0]===tab?' on':'')+'" data-ptab="'+t[0]+'">'+t[1]+(t[2]!==''?'<span class="n">'+t[2]+'</span>':'')+'</button>'; }).join('')+
+    '<span class="prdelta"><span class="a">+'+tot.a+'</span> <span class="d">−'+tot.d+'</span></span></div>';
+  if(prErr) h+='<div class="conflict" style="border-color:var(--line);background:var(--hover);color:var(--slate)">'+esc(prErr)+'</div>';
+  if(d.mergeable==='CONFLICTING'&&d.state==='open') h+='<div class="conflict">⛔ This branch has conflicts that must be resolved with '+esc(d.base)+'.</div>';
+  if(tab==='overview') h+=prOverview(d);
+  else if(tab==='files') h+=prFilesTab(d);
+  else h+='<div class="prgrid"><div>'+prTimeline(d)+'</div><aside class="prside">'+prAside(d)+'</aside></div>';
+  return h;
+}
+function prGoto(path){
+  prTab='files';
+  if(path){ prFilesOpen[path]=true; var f=((prFiles&&prFiles.list)||[]).filter(function(x){ return x.path===path; })[0]; if(f&&f.hasPatch) prFile(path); }
+  prRender(PANES[ACTIVE]);
+  if(path) setTimeout(function(){ var el=$('prv').querySelector('.fa[data-fpath="'+CSS.escape(path)+'"]'); if(el) el.scrollIntoView({block:'start'}); }, 30);
 }
 function prRender(p){
   if(prsSess!==ACTIVE){ prsSess=ACTIVE; prSel=null; prData=null; prErr=''; prFiles=null; prPatch={}; prFilesOpen={}; }
@@ -4602,7 +4818,7 @@ function prLoadFiles(){
   fetch('/pr/view/files?url='+encodeURIComponent(prSel))
     .then(function(r){ return r.json(); })
     .then(function(o){ prFiles=(o&&o.files)||{list:[],truncated:false};
-      prFiles.list.forEach(function(f){ prFilesOpen[f.path]=true; });          // every file opens expanded
+      var vw=prViewedArr(); prFiles.list.forEach(function(f){ prFilesOpen[f.path]=vw.indexOf(f.path)<0; });   // viewed files start folded, as on GitHub
       prAllPatches(); prRender(PANES[ACTIVE]); })
     .catch(function(){ prFiles={list:[],truncated:false}; prRender(PANES[ACTIVE]); });
 }
@@ -4625,6 +4841,10 @@ function prOpen(url, refresh, tries){
 }
 $('prv').addEventListener('click', function(e){
   if(e.target.closest('.pvw')) return;                      // the checkbox has its own handler
+  var tb=e.target.closest('[data-ptab]');
+  if(tb){ prTab=tb.getAttribute('data-ptab'); prRender(PANES[ACTIVE]); $('prv').scrollTop=0; return; }
+  var go=e.target.closest('[data-goto]');
+  if(go){ prGoto(go.getAttribute('data-goto')); return; }
   var chip=e.target.closest('[data-pchip]');
   if(chip){ prSel=chip.getAttribute('data-pchip'); prData=null; prErr=''; prFiles=null; prPatch={}; prFilesOpen={}; prRender(PANES[ACTIVE]); prOpen(prSel); return; }
   var fah=e.target.closest('[data-fah]');
@@ -4641,7 +4861,7 @@ $('prv').addEventListener('click', function(e){
     else if(a==='gh') window.open(prSel,'_blank','noopener');
     else if(a==='fexpand'){ ((prFiles&&prFiles.list)||[]).forEach(function(f){ prFilesOpen[f.path]=true; }); prAllPatches(); prRender(PANES[ACTIVE]); }
     else if(a==='fcollapse'){ prFilesOpen={}; prRender(PANES[ACTIVE]); }
-    else if(a==='allviewed'){ prSaveViewed(((prFiles&&prFiles.list)||[]).map(function(f){ return f.path; })); prRender(PANES[ACTIVE]); }
+    else if(a==='allviewed'){ prSaveViewed(((prFiles&&prFiles.list)||[]).map(function(f){ return f.path; })); prFilesOpen={}; prRender(PANES[ACTIVE]); }
   }
 });
 $('prv').addEventListener('change', function(e){
@@ -4650,6 +4870,7 @@ $('prv').addEventListener('change', function(e){
   var path=cb.getAttribute('data-pvw'), v=prViewedArr(), i=v.indexOf(path);
   if(cb.checked&&i<0) v.push(path);
   if(!cb.checked&&i>=0) v.splice(i,1);
+  if(cb.checked) prFilesOpen[path]=false;                  // a viewed file folds, as on GitHub
   prSaveViewed(v); prRender(PANES[ACTIVE]);
 });
 // ======================= instances switcher =======================
