@@ -2000,7 +2000,9 @@ var VOICE=(function(){
       V.want=false;
       var msg = e.error==='not-allowed' || e.error==='service-not-allowed'
         ? 'Microphone access was denied. Allow it in the browser (it needs https — port 8443 or the tunnel).'
-        : (e.error==='network' ? 'Voice recognition needs internet access (the browser uses its cloud recognizer).' : 'Voice input error: '+e.error);
+        : (e.error==='audio-capture'
+          ? 'The browser could not take audio from the microphone: it is busy in another app (Zoom, Meet, a call), the OS has not given this browser the mic (macOS: System Settings → Privacy & Security → Microphone), or no input device is selected.'
+          : (e.error==='network' ? 'Voice recognition needs internet access (the browser uses its cloud recognizer).' : 'Voice input error: '+e.error));
       note(p, esc(msg), true);
     };
     r.onend=function(){
