@@ -73,3 +73,39 @@ test('no adb server: the error says how to start one', async () => {
   const s = await dev.call('host:devices-l', null, { port: 1, lengthPrefixed: true }).catch((e) => e.message);
   assert.match(s, /no adb server .*--android/);
 });
+
+test('iOS: simulators come from the Mac helper with the box token; screens and taps go there', async () => {
+  const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
+  const got = [];
+  const helper = http.createServer((req, res) => {
+    let b = ''; req.on('data', (d) => { b += d; });
+    req.on('end', () => {
+      got.push([req.method, req.url, req.headers['x-cb-ios-token'], b && JSON.parse(b)]);
+      if (req.headers['x-cb-ios-token'] !== 'T') { res.writeHead(401); res.end('{"error":"token required"}'); return; }
+      if (req.url === '/status') { res.end(JSON.stringify({ xcode: '/x', runtimes: ['iOS 26.0'], axe: false,
+        devices: [{ udid: 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE', name: 'claude-box', state: 'booted', runtime: 'iOS 26.0' }] })); return; }
+      if (req.url.startsWith('/screen')) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(PNG); return; }
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((r) => helper.listen(0, '127.0.0.1', r));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-ios-'));
+  fs.writeFileSync(path.join(tmp, 'tok'), 'T\n');
+  // a fresh copy of the module with iOS on
+  delete require.cache[require.resolve('../scripts/web-device.js')];
+  Object.assign(process.env, { WEB_IOS: '1', IOS_HOST_URL: 'http://127.0.0.1:' + helper.address().port, IOS_TOKEN_FILE: path.join(tmp, 'tok') });
+  const d2 = require('../scripts/web-device.js');
+  try {
+    const s = await d2.status();
+    const sim = s.devices.find((x) => x.platform === 'ios');
+    assert.deepStrictEqual([sim.serial, sim.state, sim.model], ['ios:AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE', 'device', 'claude-box · iOS 26.0']);
+    assert.ok(s.devices.some((x) => x.platform === 'android'), 'Android devices stay in the list');
+    assert.match(s.iosHints.join(' '), /AXe/, 'what the Mac lacks is said');
+    assert.deepStrictEqual(d2.pngSize(await d2.screen(sim.serial)), { w: 2, h: 3 });
+    await d2.input({ serial: sim.serial, type: 'tap', x: 30, y: 60 });
+    const tap = got.find((g) => g[1] === '/input');
+    assert.deepStrictEqual(tap[3], { type: 'tap', x: 30, y: 60, udid: 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE' });
+    assert.ok(got.every((g) => g[2] === 'T'), 'every call carries the token');
+    await assert.rejects(d2.input({ serial: sim.serial, type: 'exec' }), /unknown input/);
+  } finally { helper.close(); fs.rmSync(tmp, { recursive: true, force: true }); delete process.env.WEB_IOS; }
+});

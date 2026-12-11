@@ -141,6 +141,17 @@ status | stop` on the host; on Linux the emulator runs without a window (`ANDROI
 Windows: run the box in WSL2 with mirrored networking and the emulator from Android Studio on Windows;
 the box then reaches its adb server on 127.0.0.1 the same way (not tested yet).
 
+**iOS** (`./claude-box --ios`, macOS only): the iOS Simulator from Xcode, in the same 📱 panel (Android
+devices and simulators in one list, "Start the iPhone simulator" when none runs). Xcode with an iOS
+runtime is needed on the Mac (`xcodebuild -downloadPlatform iOS`), and AXe for taps and typing
+(`brew install cameroncooke/axe/axe`). `scripts/ios-host.py` runs on the Mac on 127.0.0.1:7690: it wraps
+`xcrun simctl` and AXe, answers only a box's own token (in that box's `~/.claude/.ios-host-token`) and
+installs apps only from that box's workspace folder. In the box the `ios` command drives it (`ios
+devices`, `boot`, `screenshot`, `tap`, `swipe`, `text`, `key`, `ui`, `openurl`, `install`, `launch`,
+`logs`); the `ios` skill tells sessions how, Expo Go included (`ios openurl exp://127.0.0.1:8081`, Metro
+in the box). Native builds (`expo run:ios`, `xcodebuild`) need macOS, so build the simulator `.app`
+elsewhere (EAS, CI) and `ios install` it.
+
 **Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message

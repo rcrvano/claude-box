@@ -1,0 +1,8 @@
+# Overlay for `./claude-box --ios` (macOS only, per start): the iOS Simulator runs on the Mac, and the
+# box reaches the helper scripts/ios-host.py at host.docker.internal (the Mac's 127.0.0.1) with the
+# token in ~/.claude/.ios-host-token. The 📱 panel shows the simulator; sessions use the `ios` command.
+services:
+  web:
+    environment:
+      - WEB_IOS=1
+      - IOS_HOST_URL=http://host.docker.internal:${IOS_HOST_PORT:-7690}
