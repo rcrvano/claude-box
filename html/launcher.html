@@ -1744,8 +1744,9 @@ setInterval(function(){
 }, 20000);
 
 // ======================= voice input (Web Speech API) =======================
-// Dictation into the composer: final phrases are appended to the textarea, the phrase being
-// spoken is shown live in the strip above it. Recognition runs in the browser (Chrome sends audio
+// Dictation into the composer: words go straight into the textarea at the cursor (the phrase being
+// spoken shows there live and is rewritten as it firms up); the strip above only says it listens.
+// Moving the cursor or typing during dictation moves the insertion point there. Recognition runs in the browser (Chrome sends audio
 // to Google, Safari to Apple) — nothing goes through this server. Needs a secure context (https).
 // Mobile browsers misbehave in continuous mode (Android Chrome repeats earlier phrases), so there
 // we recognize one phrase at a time and restart until the user stops.
@@ -1754,7 +1755,8 @@ var VOICE=(function(){
   var LANGS=[['ru-RU','RU'],['en-US','EN']];
   var mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   var lang=ls('cb.voiceLang')||'ru-RU';
-  var V={supported:!!SR, active:null, rec:null, base:'', finals:'', want:false};
+  // base/tail: the composer text before/after the insertion point; finals: what was said so far
+  var V={supported:!!SR, active:null, rec:null, base:'', tail:'', finals:'', want:false, writing:false, cut:null};
   var SILENCE_MS=60000, quiet=null;   // no speech this long -> the mic turns itself off
   function hush(){ clearTimeout(quiet); quiet=V.active?setTimeout(function(){ V.stop(true); }, SILENCE_MS):null; }
   V.lang=function(){ return lang; };
@@ -1765,21 +1767,39 @@ var VOICE=(function(){
     [].forEach.call(document.querySelectorAll('.langbtn'), function(b){ b.textContent=V.label(); });
     if(V.active){ var p=V.active; V.stop(true); V.start(p); }        // restart in the new language
   };
-  function show(p, interim){
-    var t=p.voiceEl.querySelector('.txt'); t.textContent = interim || 'Listening… ('+V.label()+')';
+  function show(p){
+    var t=p.voiceEl.querySelector('.txt'); t.textContent = 'Listening… ('+V.label()+')';
   }
   function commit(p, interim){
-    var txt=(V.finals+(interim?interim:'')).replace(/\s+/g,' ').trim();
-    p.ta.value = V.base + (V.base && txt && !/\s$/.test(V.base) ? ' ' : '') + txt;
+    var txt=(V.finals+(interim?' '+interim:'')).replace(/\s+/g,' ').trim();
+    var pre=V.base + (V.base && txt && !/\s$/.test(V.base) ? ' ' : '') + txt;
+    var post=(txt && V.tail && !/^[\s.,;:!?)]/.test(V.tail) ? ' ' : '') + V.tail;
+    if(p.ta.value!==pre+post){
+      V.writing=true; p.ta.value=pre+post;
+      try{ p.ta.setSelectionRange(pre.length, pre.length); }catch(_){}
+      p.ta.dispatchEvent(new Event('input')); V.writing=false;
+    }
     if(txt) p.voiced=lang;              // part of this message is dictated (in this language): send() adds its VOICE_NOTE
-    p.ta.dispatchEvent(new Event('input'));
   }
+  // the insertion point is the cursor now: what is in the composer stays as it is
+  function anchor(p){
+    var v=p.ta.value, a=p.ta.selectionStart, b=p.ta.selectionEnd;
+    if(a==null || (a===0 && b===0 && document.activeElement!==p.ta)) a=b=v.length;   // never focused: the end
+    V.base=v.slice(0,a); V.tail=v.slice(b); V.finals='';
+  }
+  // the user typed or moved the cursor mid-dictation: the phrase in flight is already in the text,
+  // so its later updates are dropped and the next phrase goes at the new cursor
+  V.rebase=function(p){
+    if(V.active!==p || V.writing) return;
+    anchor(p); p.lastInterim=''; V.cut={rec:V.rec, n:V.seen||0};
+  };
   function startRec(p){
     var r=new SR(); V.rec=r;
     r.lang=lang; r.interimResults=true; r.continuous=!mobile; r.maxAlternatives=1;
     r.onresult=function(e){
-      var interim='';
-      for(var i=e.resultIndex;i<e.results.length;i++){
+      var interim='', skip=(V.cut && V.cut.rec===r)?V.cut.n:0;
+      V.seen=e.results.length;
+      for(var i=Math.max(e.resultIndex, skip);i<e.results.length;i++){
         var res=e.results[i], t=res[0].transcript.trim();
         if(res.isFinal){
           // Android Chrome replays the previous phrase (sometimes many times) when the recognition
@@ -1787,8 +1807,8 @@ var VOICE=(function(){
           if(t && t!==V.lastFinal){ V.finals+=(V.finals?' ':'')+t; V.lastFinal=t; }
         } else interim+=res[0].transcript;
       }
-      commit(p, ''); show(p, interim.trim()); hush();
       p.lastInterim=interim.trim();
+      commit(p, p.lastInterim); hush();
     };
     r.onspeechstart=hush;
     r.onerror=function(e){
@@ -1801,6 +1821,7 @@ var VOICE=(function(){
     };
     r.onend=function(){
       if(V.rec!==r) return;
+      if(p.lastInterim){ V.finals+=(V.finals?' ':'')+p.lastInterim; p.lastInterim=''; }   // a phrase cut off by the restart
       if(V.want && V.active===p){ try{ startRec(p); }catch(_){ finish(p); } return; }   // keep listening
       finish(p);
     };
@@ -1808,16 +1829,17 @@ var VOICE=(function(){
   }
   function finish(p){
     clearTimeout(quiet); quiet=null;
-    if(p.lastInterim){ V.finals+=(V.finals?' ':'')+p.lastInterim; p.lastInterim=''; commit(p,''); }
-    V.rec=null; V.active=null; V.want=false;
+    if(p.lastInterim){ V.finals+=(V.finals?' ':'')+p.lastInterim; p.lastInterim=''; }
+    commit(p,'');                        // keeps the last phrase, or takes back a discarded one
+    V.rec=null; V.cut=null; V.active=null; V.want=false;
     p.mic.classList.remove('on'); p.voiceEl.classList.remove('on');
   }
   V.start=function(p){
     if(!SR) return;
     if(!window.isSecureContext){ note(p,'Voice input needs https — open the launcher on port 8443 or via the tunnel.',true); return; }
     if(V.active) V.stop(true);
-    V.active=p; V.want=true; V.finals=''; V.lastFinal=''; V.base=p.ta.value; p.lastInterim='';
-    p.mic.classList.add('on'); p.voiceEl.classList.add('on'); show(p,'');
+    V.active=p; V.want=true; V.lastFinal=''; V.cut=null; V.seen=0; anchor(p); p.lastInterim='';
+    p.mic.classList.add('on'); p.voiceEl.classList.add('on'); show(p);
     try{ startRec(p); }catch(e){ finish(p); note(p, esc('Voice input failed to start: '+e.message), true); }
     hush();
   };
@@ -1831,7 +1853,7 @@ var VOICE=(function(){
     try{ r && r.stop(); }catch(_){}
   };
   V.toggle=function(p){ if(V.active===p) V.stop(true); else V.start(p); };
-  V.reset=function(){ V.base=''; V.finals=''; };   // the composer was cleared mid-dictation: nothing to append to
+  V.reset=function(){ V.base=''; V.tail=''; V.finals=''; };   // the composer was cleared mid-dictation: nothing to append to
   // another browser tab or a minimized window: stop listening (what was said stays in the composer)
   document.addEventListener('visibilitychange', function(){ if(document.hidden && V.active) V.stop(true); });
   return V;
@@ -1899,6 +1921,8 @@ function buildChat(p){
   p.ta.addEventListener('input', grow);
   p.cmdEl=c.querySelector('.cmdpop'); p.cmdHint=c.querySelector('.cmdhint');
   p.ta.addEventListener('input', function(){ cmdUpdate(p); });
+  ['input','click','keyup'].forEach(function(ev){ p.ta.addEventListener(ev, function(e){
+    if(VOICE.active===p && !(ev==='keyup' && !/^(Arrow|Home|End|Page)/.test(e.key))) VOICE.rebase(p); }); });
   p.ta.addEventListener('input', function(){ if(!p.ta.value.trim() && VOICE.active!==p) p.voiced=''; if(!p.draftRemote) draftLater(p); });
   p.ta.addEventListener('blur', function(){ setTimeout(function(){ cmdClose(p); }, 120); });
   p.cmdEl.addEventListener('mousedown', function(e){ var it=e.target.closest('.ci'); if(!it) return;
@@ -1922,15 +1946,22 @@ function buildChat(p){
     p.mic.addEventListener('click', function(){ VOICE.toggle(p); });
     p.langb.textContent=VOICE.label(); p.langb.addEventListener('click', function(){ VOICE.cycleLang(); });
   }
-  // a quick swipe UP anywhere on the composer starts dictation, DOWN stops it (mobile: like the
-  // voice notes in messengers); passive listeners — the gesture never blocks the page's own scroll
-  var swy=null;
-  c.addEventListener('touchstart', function(e){ swy=e.touches[0].clientY; }, {passive:true});
+  // Touch: pulling UP past the end starts dictation, a swipe DOWN on the composer stops it (like the
+  // voice notes in messengers). Only a pull that begins with the chat already scrolled to its very
+  // end counts (and, on the input, with the input at its end too): an ordinary scroll through the
+  // middle of the chat never starts the mic. Passive listeners: the page's own scroll is untouched.
+  var swy=null, swEnd=false, swComp=false;
+  function atBottom(x){ return x.scrollHeight-x.scrollTop-x.clientHeight < 2; }
+  c.addEventListener('touchstart', function(e){
+    swy=e.touches[0].clientY;
+    swComp=!!(e.target.closest && e.target.closest('.composer'));
+    swEnd=atBottom(p.log) && (e.target!==p.ta || atBottom(p.ta));
+  }, {passive:true});
   c.addEventListener('touchmove', function(e){
     if(swy==null) return;
     var dy=swy-e.touches[0].clientY;
-    if(dy>36 && (!VOICE.active || VOICE.active===p)){ VOICE.start(p); swy=null; }
-    else if(dy<-36 && VOICE.active===p){ VOICE.stop(true); swy=null; }
+    if(dy>60 && swEnd && atBottom(p.log) && (!VOICE.active || VOICE.active===p)){ if(!VOICE.active) VOICE.start(p); swy=null; }
+    else if(dy<-36 && swComp && VOICE.active===p){ VOICE.stop(true); swy=null; }
   }, {passive:true});
   c.addEventListener('touchend', function(){ swy=null; }, {passive:true});
   p.stopb.addEventListener('click', function(){ wsSend({op:'interrupt', key:p.wire}); });
@@ -4105,8 +4136,10 @@ function statLine(p){
   return {cls:cls, text:bits.join(' · ')};
 }
 // the status line alone: also repainted every second by the activity clock.
-// Only the colored dot shows; the words (working…/ready, model, cost) moved into the hover tooltip.
-function statPaint(p){ var l=statLine(p); p.stat.className='stat '+l.cls; p.stat.title=l.text; p.stat.querySelector('span').textContent=''; }
+// The colored dot and the session's cost so far show; the rest (working…/ready, model) is in the
+// hover tooltip. The cost stays visible: a tablet has no hover.
+function statPaint(p){ var l=statLine(p); p.stat.className='stat '+l.cls; p.stat.title=l.text;
+  p.stat.querySelector('span').textContent=p.info.cost!=null?'$'+Number(p.info.cost).toFixed(2):''; }
 function renderStatus(p){
   if(!p.stat) return;
   var st=p.state;
