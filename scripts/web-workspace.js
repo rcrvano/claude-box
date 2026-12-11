@@ -79,14 +79,15 @@ function list() {
   return { root: ROOT, dirs: o.entries.filter((e) => e.dir), jobs: o.jobs };
 }
 
-// Folder sizes for the file list: turned off. `du` over every folder of the workspace (repo copies
-// with node_modules hold hundreds of thousands of files) jammed Docker Desktop's file sharing with
-// the host, and with it the whole box. Every folder gets null (the list shows no size) until sizes
-// come back in a form that cannot do that.
+// Folder sizes for the file list: only what the background disk walk (web-disk.js) already knows,
+// the top two levels of the workspace; deeper folders get null (no size shown). Never a `du` here:
+// `du` over every folder (repo copies with node_modules hold hundreds of thousands of files)
+// jammed the file sharing with the host, and with it the whole box.
 async function sizes(rel) {
   const dir = mustExist(abs(rel));
+  const disk = require('./web-disk.js');
   const out = {};
-  for (const d of fs.readdirSync(dir, { withFileTypes: true })) if (d.isDirectory()) out[d.name] = null;
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) if (d.isDirectory()) out[d.name] = disk.sizeOf(path.join(dir, d.name));
   return out;
 }
 

@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const registry = require('./web-registry.js');
+const boxDisk = require('./web-disk.js');
 
 const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { maxBuffer: 1 << 20 }, (e, out) => res(e ? null : String(out))));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -132,6 +133,7 @@ async function metrics(token) {
     disk, ctx: null, git: null, spend: null,
   };
   out.box = boxSample();
+  out.box.disk = boxDisk.state();
   const rec = token ? registry.get(token) : null;
   if (rec) {
     out.git = await gitOf(rec.cwd);
