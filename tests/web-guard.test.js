@@ -90,6 +90,10 @@ test('login: the cb-session API token works only for /chat/api/* straight from l
   assert.deepStrictEqual(api({ 'x-cb-api-token': 'tok123' }, '/chat/api/status?token=a'), { ok: true });
   assert.strictEqual(api({ 'x-cb-api-token': 'wrong' }).status, 401);
   assert.strictEqual(api({ 'x-cb-api-token': 'tok123' }, '/sessions').status, 401, 'not for the rest of the UI');
+  for (const p of ['/vault', '/vault/reveal', '/vault/decide', '/vault/log']) {
+    assert.strictEqual(api({ 'x-cb-api-token': 'tok123' }, p).status, 401, 'a session cannot reach the Vault owner\'s side: ' + p);
+  }
+  assert.deepStrictEqual(api({ 'x-cb-api-token': 'tok123' }, '/chat/api/vault/request'), { ok: true }, 'only the request door');
   assert.strictEqual(api({ 'x-cb-api-token': 'tok123' }, null, '192.168.1.5').status, 401, 'not from the LAN');
   assert.strictEqual(api({ 'x-cb-api-token': 'tok123', 'cf-connecting-ip': '1.2.3.4' }).status, 401, 'not through a tunnel');
   assert.strictEqual(api({ 'x-cb-api-token': 'tok123', 'x-forwarded-for': '1.2.3.4' }).status, 401, 'not through a proxy');

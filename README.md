@@ -119,6 +119,18 @@ such a link in the chat, opens it in the Browser tab (a PR or issue in its own t
 window, Slack in the one tab of the shared window),
 or in a new tab of your browser without `--browser`.
 
+**Vault** (🔐 in the sidebar): your keys for sessions to use: tokens and passwords, whole env files
+(say, the `.env` that runs a project's tests against dev), kubeconfigs and other files, each with a
+description of what it is and where it usually goes. Everything is encrypted (AES-256-GCM, a scrypt key)
+with a **Vault password** of its own, typed once per box start; on disk, and to any session reading the
+disk, there is only the catalog and ciphertext. A session lists the catalog (`vault_list`) and asks for a
+key (`vault_request`, with a reason and a path); a dialog pops up with **Allow once**, **Allow for this
+session** or **Deny**, and on yes the box itself writes the key to that path (mode 600; a token as a
+`NAME=value` line of an env file), warning when the file is not git-ignored. The value never comes back
+as a tool result, so it stays out of the transcript and the model's context (a session can still read the
+file it got). The API token sessions use reaches only the request door, never the owner's side. The
+dialog also lists the session grants (Revoke) and the recent decisions.
+
 **Archive, restore, delete**: a session's menu has **Archive…**: it stops the session, removes the
 session's own folder (a task's worktrees go through the task archive, so the branches stay in
 `/workspace/repos`; a temp folder is deleted) and gzips the conversation into
