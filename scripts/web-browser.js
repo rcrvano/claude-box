@@ -407,13 +407,22 @@ async function activeSession() {
   if (!visible) throw new Error('no page is open');
   return visible;
 }
-// what the user just copied in the box (Ctrl+C there) -> the viewer puts it on the Mac's clipboard
+// Cmd+C in the viewer -> the Mac's clipboard: what is selected in the page right now (a field's
+// selection or the page's), read straight from it, so it does not depend on the box's own clipboard
+// having caught a Ctrl+C in time; when nothing is selected, the box's clipboard.
+const SELECTION_JS = `(() => { const a = document.activeElement;
+  if (a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|url|email|tel|password|)$/i.test(a.type || ''))) &&
+      typeof a.selectionStart === 'number' && a.selectionEnd > a.selectionStart) return a.value.slice(a.selectionStart, a.selectionEnd);
+  return String(window.getSelection ? window.getSelection() : ''); })()`;
 async function clipboardGet() {
   const sid = await activeSession();
+  const s = await bsend('Runtime.evaluate', { expression: SELECTION_JS, returnByValue: true }, sid);
+  const sel = s && s.result && typeof s.result.value === 'string' ? s.result.value : '';
+  if (sel) return { text: sel.slice(0, 1 << 20), from: 'selection' };
   await bsend('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
   const r = await bsend('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true, userGesture: true }, sid);
   const text = r && r.result && typeof r.result.value === 'string' ? r.result.value : '';
-  return { text: text.slice(0, 1 << 20) };
+  return { text: text.slice(0, 1 << 20), from: 'clipboard' };
 }
 // the Mac's clipboard -> typed into the focused field of the page in the box
 async function clipboardPaste(text) {
