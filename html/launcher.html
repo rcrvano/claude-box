@@ -195,6 +195,9 @@
   .grp:hover .n{display:none}
   .grp .acts button{border:0;background:transparent;color:var(--slate);cursor:pointer;font-size:12px;padding:2px 4px;border-radius:5px}
   .grp .acts button:hover{background:var(--panel);color:var(--ink)}
+  .loadmore{display:block;margin:0 8px 4px 26px;padding:2px 8px;background:transparent;border:0;border-radius:6px;
+    color:var(--mute);font:inherit;font-size:12px;cursor:pointer}
+  .loadmore:hover{color:var(--ink);background:var(--paper)}
   .drop{margin:2px 8px 4px;padding:8px 10px;border:1px dashed var(--line);border-radius:9px;color:var(--mute);font-size:12.5px}
   .zone.over{outline:2px dashed var(--iris);outline-offset:-2px;border-radius:10px;background:rgba(91,91,214,.06)}
   .row[draggable=true],.grp.cat[draggable=true]{cursor:grab}
@@ -1702,15 +1705,16 @@ var MAXCONSOLES=8;     // console iframes kept warm (each holds a websocket + a 
 var newSeq=0;
 var CLOSED=JSON.parse(ls('cb.closed')||'{}');
 var CATS={cats:[], map:{}, quiet:{}};
-// The system category: every session with activity in the last ACTIVE_HOURS shows up here as well as
-// in its own place. It can be renamed and moved like any category, but not deleted or dropped onto.
-// Sessions marked "Hide from Active" (CATS.quiet: loops, monitors that run on their own) stay out.
-var ACTIVE_CAT='__active', ACTIVE_HOURS=24, ACTIVE_NAME='Active (24 h)', ACTIVE_MIN=15;   // shown once there are more than ACTIVE_MIN sessions
+// The system category: every session, newest activity first, shows up here as well as in its own
+// place - ACTIVE_STEP at a time, "Load more" adds the next ACTIVE_STEP. It can be renamed and moved
+// like any category, but not deleted or dropped onto. Sessions marked "Hide from Active"
+// (CATS.quiet: loops, monitors that run on their own) stay out.
+var ACTIVE_CAT='__active', ACTIVE_NAME='Active', ACTIVE_STEP=5, ACTIVE_SHOW=ACTIVE_STEP;
 function ensureActiveCat(){
   CATS.quiet=CATS.quiet||{};
   var a=CATS.cats.filter(function(c){ return c.id===ACTIVE_CAT; })[0];
   if(!a) CATS.cats.unshift({id:ACTIVE_CAT, name:ACTIVE_NAME});
-  else if(a.name==='Active (2 days)') a.name=ACTIVE_NAME;          // the default name of the first version
+  else if(a.name==='Active (2 days)' || a.name==='Active (24 h)') a.name=ACTIVE_NAME;   // default names of earlier versions
   Object.keys(CATS.map).forEach(function(k){ if(CATS.map[k]===ACTIVE_CAT) delete CATS.map[k]; });
 }
 ensureActiveCat();   // sidebar categories (server-side, shared by all devices)
@@ -4632,11 +4636,13 @@ function renderList(force){
   if(!CATS.cats.some(function(c){ return c.id!==ACTIVE_CAT; })) h+='<div class="drop zone" data-cat="__new">Drag a session here to create a category</div>';
   CATS.cats.forEach(function(c){
     var sys=c.id===ACTIVE_CAT;
-    if(sys && rows.length<=ACTIVE_MIN) return;          // a short list needs no Active section
-    var arr=(sys ? rows.filter(function(s){ return now-(s.lastActivity||0) < ACTIVE_HOURS*3600 && !CATS.quiet[s.token]; }) : (inCat[c.id]||[]))
+    var arr=(sys ? rows.filter(function(s){ return !CATS.quiet[s.token]; }) : (inCat[c.id]||[]))
       .slice().sort(function(a,b){ return (b.lastActivity||0)-(a.lastActivity||0); });
-    h+='<div class="zone'+(sys?' sys':'')+'" data-cat="'+esc(c.id)+'">'+group('c:'+c.id, c.name, sys?'Sessions with activity in the last '+ACTIVE_HOURS+' hours (they stay in their own place too). Hide a session from here with ⋯ → Hide from Active':c.name, arr, false, c.id)+
-       (arr.length||isClosed('c:'+c.id,false)?'':'<div class="drop">'+(sys?'Nothing in the last '+ACTIVE_HOURS+' hours':'Drop sessions here')+'</div>')+'</div>';
+    var left=sys ? arr.length-ACTIVE_SHOW : 0;
+    h+='<div class="zone'+(sys?' sys':'')+'" data-cat="'+esc(c.id)+'">'+group('c:'+c.id, c.name, sys?'All sessions, newest first (they stay in their own place too). Hide a session from here with ⋯ → Hide from Active':c.name,
+         sys ? arr.slice(0, ACTIVE_SHOW) : arr, false, c.id, sys ? arr.length : null)+
+       (left>0 && !isClosed('c:'+c.id,false) ? '<button type="button" class="loadmore" data-act="actmore">Load more · '+left+' left</button>' : '')+
+       (arr.length||isClosed('c:'+c.id,false)?'':'<div class="drop">'+(sys?'No sessions yet':'Drop sessions here')+'</div>')+'</div>';
   });
   // everything else: by folder, then "Older"
   var recent=rest.filter(function(s){ return s.live || now-(s.lastActivity||0)<RECENT_SEC; });
@@ -4656,11 +4662,11 @@ function renderList(force){
 }
 function mx(arr){ return Math.max.apply(null, arr.map(function(s){ return s.lastActivity||0; })); }
 function isClosed(id, defClosed){ return (id in CLOSED) ? CLOSED[id] : !!defClosed; }
-function group(id, label, tip, arr, defClosed, catId){
+function group(id, label, tip, arr, defClosed, catId, total){
   var closed = isClosed(id, defClosed);
   var h='<div class="grp'+(catId?' cat':'')+(closed?' closed':'')+'" data-grp="'+esc(id)+'" title="'+esc(tip)+'"'+
         (catId?' draggable="true" data-catid="'+esc(catId)+'"':'')+'>'+
-        '<span class="chev">▾</span><span class="nm">'+esc(label)+'</span><span class="n">'+arr.length+'</span>'+
+        '<span class="chev">▾</span><span class="nm">'+esc(label)+'</span><span class="n">'+(total!=null?total:arr.length)+'</span>'+
         (catId?'<span class="acts"><button type="button" class="mv" data-act="catup" data-cat="'+esc(catId)+'" title="Move up">↑</button>'+
                '<button type="button" class="mv" data-act="catdown" data-cat="'+esc(catId)+'" title="Move down">↓</button>'+
                '<button type="button" data-act="rencat" data-cat="'+esc(catId)+'" title="Rename">✎</button>'+
@@ -4958,6 +4964,7 @@ $('list').addEventListener('click', function(e){
     var a=act.getAttribute('data-act'), cid=act.getAttribute('data-cat');
     if(a==='newcat') newCategory(); else if(a==='rencat') renameCategory(cid); else if(a==='delcat') deleteCategory(cid);
     else if(a==='catup') moveCategory(cid, -1); else if(a==='catdown') moveCategory(cid, 1);
+    else if(a==='actmore'){ ACTIVE_SHOW+=ACTIVE_STEP; renderList(true); }
     return; }
   var g=e.target.closest('.grp');
   if(g){ var id=g.getAttribute('data-grp'); CLOSED[id]=!g.classList.contains('closed');
