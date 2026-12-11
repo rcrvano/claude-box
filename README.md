@@ -119,6 +119,12 @@ such a link in the chat, opens it in the Browser tab (a PR or issue in its own t
 window, Slack in the one tab of the shared window),
 or in a new tab of your browser without `--browser`.
 
+**Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
+sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
+and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message
+as a turn that names the sender, and answers with `SendMessage`. So "ask the ClickHouse session" works even
+when that session has been idle since yesterday.
+
 **Vault** (🔐 in the sidebar): your keys for sessions to use: tokens and passwords, whole env files
 (say, the `.env` that runs a project's tests against dev), kubeconfigs and other files, each with a
 description of what it is and where it usually goes. Everything is encrypted (AES-256-GCM, a scrypt key)

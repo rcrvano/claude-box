@@ -710,6 +710,15 @@ const handler = (req, res) => {
       });
       return;
     }
+    // other sessions, for an agent: all of them (running or not), and a message that wakes a stopped one
+    if (path === '/chat/api/sessions' || path === '/chat/api/send') {
+      if (!chat) { json(res, 503, { ok: false, error: 'chat module not loaded' }); return; }
+      const ok = (p) => p.then((r) => json(res, 200, Object.assign({ ok: true }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));
+      if (path === '/chat/api/sessions') { ok(chat.apiSessions()); return; }
+      if (req.method !== 'POST') { json(res, 405, { ok: false }); return; }
+      readJson(req, 256 << 10, (o) => ok(chat.apiSend(o)));
+      return;
+    }
     if (path === '/chat/api/new' || path === '/chat/api/status') {
       // headless sessions for agents (scripts/cb-session.js); see web-chat.js apiNew/apiStatus
       if (!chat) { json(res, 503, { ok: false, error: 'chat module not loaded' }); return; }

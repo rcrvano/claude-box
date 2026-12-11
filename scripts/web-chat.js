@@ -1357,6 +1357,47 @@ async function apiNew(o) {
   if (!chat.token) throw new Error('session did not start in 30s');
   return { token: chat.token, cid: chat.cid, cwd: chat.cwd };
 }
+// Every session of the box, running or not, for an agent looking for one by its name: Claude Code's
+// ListAgents only sees sessions whose process runs right now.
+async function apiSessions() {
+  const live = new Map();
+  for (const c of CHATS) if (c.token) live.set(c.token, c);
+  return { sessions: registry.list().filter((r) => !r.archived).slice(0, 300).map((r) => {
+    const c = live.get(r.token);
+    return { token: r.token, title: r.title || r.name || '', cwd: r.cwd || '', lastActivity: r.lastActivity || 0,
+      state: r.live ? 'running (console)' : c && c.q ? c.state : 'stopped' };
+  }) };
+}
+// A message for another session, waking it when it is not running: it arrives as a user turn that
+// says who sent it and how to answer. A session running in the console is running anyway: ListAgents
+// and SendMessage reach it, so it is not typed into here.
+async function apiSend(o) {
+  await sdkReady;
+  if (!sdk) throw new Error(loadError || 'Agent SDK not loaded');
+  o = o || {};
+  const text = String(o.text || '').trim();
+  if (!text) throw new Error('text is required');
+  const want = String(o.session || '').trim();
+  if (!want) throw new Error('session is required (a token or the exact title)');
+  const all = registry.list().filter((r) => !r.archived);
+  let rec = all.find((r) => r.token === want);
+  if (!rec) {
+    const hits = all.filter((r) => String(r.title || r.name || '').toLowerCase() === want.toLowerCase());
+    if (hits.length > 1) throw new Error('several sessions are titled "' + want + '": use the token (box_sessions)');
+    rec = hits[0];
+  }
+  if (!rec) throw new Error('no session "' + want + '" (box_sessions lists them)');
+  if (rec.token === o.from) throw new Error('that is this session');
+  if (rec.live) throw new Error('"' + (rec.title || want) + '" runs in the console: message it with SendMessage (ListAgents shows it)');
+  const chat = await chatFor({ token: rec.token });
+  const woke = !chat.q;
+  const fromRec = o.from ? all.find((r) => r.token === o.from || r.name === o.from) : null;
+  const fromName = (fromRec && (fromRec.title || fromRec.name)) || String(o.from || 'another session');
+  await chat.send('[A message from the session "' + fromName + '", delivered by claude-box' + (woke ? ' (it woke this session up)' : '') +
+    '. Answer it with SendMessage to "' + fromName + '" (ListAgents shows it)' +
+    (fromRec ? '; if it is not listed, use the box_send tool with session "' + fromRec.token + '"' : '') + '.]\n\n' + text);
+  return { token: rec.token, title: rec.title || rec.name || '', woke };
+}
 // state: running | requires_action | idle | starting | stopped | unknown (+ the last answer text)
 async function apiStatus(token) {
   const rec = await registry.get(token);
@@ -1465,5 +1506,5 @@ function forkFrom(chat, uuid) {
   return { cid: newId, name };
 }
 
-module.exports = { Chat, ctxView, usageView, launchDir, sessionTitles, tailPage, forkFrom, runInShell, agentUsage, agentFacts, handleUpgrade, decorate, dirs, stopByToken, info, rename, apiNew, apiStatus, getSdk,
+module.exports = { Chat, ctxView, usageView, launchDir, sessionTitles, tailPage, forkFrom, runInShell, agentUsage, agentFacts, handleUpgrade, decorate, dirs, stopByToken, info, rename, apiNew, apiStatus, apiSessions, apiSend, getSdk,
   pendingPerms, answerPerm, sendTo, transcriptPath };
