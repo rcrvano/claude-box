@@ -101,3 +101,22 @@ test('only PRs the session is about: pasted by the owner, opened by it, or kept 
   assert.strictEqual(all['acme/api#12'].said, 2);
   assert.strictEqual(all['acme/api#13'].made, true);
 });
+
+test('Slack chips get the channel name and the thread title from what the Slack tools returned', () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const ctx = require('../scripts/web-context.js');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cbctx-')), 't.jsonl');
+  const line = (o) => JSON.stringify(o) + '\n';
+  const url = 'https://acme.slack.com/archives/C0123456789/p1793474810225489';
+  fs.writeFileSync(f,
+    line({ type: 'user', message: { role: 'user', content: 'look at ' + url } }) +
+    line({ type: 'assistant', message: { id: 'm1', role: 'assistant', content: [
+      { type: 'tool_use', id: 'tu1', name: 'mcp__x__slack_search_public_and_private', input: { query: 'deploy' } },
+      { type: 'tool_use', id: 'tu2', name: 'mcp__x__slack_read_thread', input: { channel_id: 'C0123456789', message_ts: '1793474810.225489' } }] } }) +
+    line({ type: 'user', message: { role: 'user', content: [
+      { type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: '{"results":"### Result 1\\nChannel: #team-deploys (ID: C0123456789)\\nFrom: Someone"}' }] },
+      { type: 'tool_result', tool_use_id: 'tu2', content: [{ type: 'text', text: JSON.stringify({ messages: 'Message: [Someone <a@example.com>]\n> > *Deploy* of <https://example.com|api> failed for <@U123|kim> :fire:\n> more' }) }] }] } }));
+  const it = ctx.scanFile(f).find((x) => x.kind === 'slack');
+  assert.strictEqual(it.channelName, 'team-deploys');
+  assert.strictEqual(it.title, 'Deploy of api failed for @kim');
+});

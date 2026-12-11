@@ -7,7 +7,7 @@
 // thousands of them. This walker is built so that cannot happen:
 //   - one walk at a time, one filesystem call at a time (never a burst, never two walks);
 //   - after each batch of calls it sleeps WORK_RATIO times as long as the batch took, so it keeps
-//     the share sharing busy at most ~1/(1+WORK_RATIO) of the time and slows down by itself when
+//     the file sharing busy at most ~1/(1+WORK_RATIO) of the time (a third) and slows down by itself when
 //     the host answers slowly;
 //   - the first walk waits START_DELAY after the server starts, then one every INTERVAL; the result
 //     is kept in ~/.claude/box-disk.json, so a restart shows the last numbers at once.
@@ -15,7 +15,7 @@
 // mounts under the walked roots are skipped.
 //
 //   start()          schedule the walks (web-serve.js)
-//   state()          {used, at, took, files, scanning, progress, roots}   for /metrics and /disk
+//   state()          {used, at, took, files, scanning, progress, sofar, since}   for /metrics and /disk
 //   sizeOf(dir)      bytes of a folder from the last walk (top levels only), or null
 //   breakdown()      the largest folders of the last walk, for Settings > Storage
 //   scan()           start a walk now (unless one is running)
@@ -28,7 +28,7 @@ const FILE = process.env.WEB_DISK_FILE || path.join(HOME, '.claude', 'box-disk.j
 const START_DELAY = Number(process.env.WEB_DISK_START_DELAY_MS) || 3 * 60 * 1000;
 const INTERVAL = Number(process.env.WEB_DISK_INTERVAL_MS) || 6 * 3600 * 1000;
 const BATCH = 64;                   // filesystem calls between two pauses
-const WORK_RATIO = Number(process.env.WEB_DISK_WORK_RATIO) || 4;   // pause = this many times the batch's time
+const WORK_RATIO = Number(process.env.WEB_DISK_WORK_RATIO) || 2;   // pause = this many times the batch's time
 const MIN_PAUSE = 5, MAX_PAUSE = 5000;
 const KEEP_DEPTH = 2;               // folder sizes kept: /workspace/<a> and /workspace/<a>/<b>
 
@@ -75,6 +75,7 @@ async function walk(roots) {
       await pace();
       if (st.dev !== dev) continue;                                   // another mount
       const bytes = (st.blocks || 0) * 512;
+      if (running) running.bytes += bytes;                            // the running total, for progress
       if (st.isDirectory()) {
         if (!home && homeId && st.dev + ':' + st.ino === homeId) home = q;
         const sub = bytes + await dir(q, dev, depth + 1);
@@ -82,7 +83,7 @@ async function walk(roots) {
         total += sub;
       } else {
         files++; if (running) running.files = files;
-        if (st.nlink > 1) { const id = st.dev + ':' + st.ino; if (seen.has(id)) continue; seen.add(id); }
+        if (st.nlink > 1) { const id = st.dev + ':' + st.ino; if (seen.has(id)) { if (running) running.bytes -= bytes; continue; } seen.add(id); }
         total += bytes;
       }
     }
@@ -103,7 +104,7 @@ async function walk(roots) {
 
 function scan() {
   if (running) return false;
-  running = { files: 0, startedAt: Date.now() };
+  running = { files: 0, bytes: 0, startedAt: Date.now() };
   const t0 = Date.now();
   const roots = [ROOT, HOME].filter((r, i, a) => a.indexOf(r) === i);
   walk(roots).then((o) => { save(Object.assign(o, { at: Date.now(), took: Date.now() - t0 })); },
@@ -122,7 +123,8 @@ function start() {
 function state() {
   const o = load();
   return { used: o ? o.used : null, at: o ? o.at : null, took: o ? o.took : null, files: o ? o.files : null,
-    scanning: !!running, progress: running ? running.files : 0 };
+    scanning: !!running, progress: running ? running.files : 0, sofar: running ? running.bytes : 0,
+    since: running ? running.startedAt : null };
 }
 
 function sizeOf(dir) {
