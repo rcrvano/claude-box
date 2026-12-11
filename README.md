@@ -124,7 +124,11 @@ removes the session, its conversation and checkpoints, and its own folder. Only 
 `/workspace/tasks/` or `/workspace/tmp/` that no other session uses is ever removed, never a project
 folder; when work would be lost (uncommitted changes, commits on no remote, files of a temp folder) the
 dialog lists it and asks first. Nothing is archived or deleted automatically. **Settings → Storage**
-lists the sessions by folder size, with Archive / Restore / Delete on each row. The box sets Claude
+lists the sessions by folder size, with Archive / Restore / Delete on each row; above them, what the
+box's folders take in all and the largest ones. The sizes come from a background walk (never `du`:
+it once jammed the file sharing with the host) that touches one file at a time and pauses four
+times as long as it works, three minutes after a start and then every 6 hours; the **Box disk** bar
+in the sidebar footer shows the total and opens Storage on a click. The box sets Claude
 Code's `cleanupPeriodDays` to 365 (unless you set it), so old conversations stay resumable for a year.
 The **Active** group lists every session, newest activity first, five at a time (**Load more** adds
 five more); a session marked **⋯ → Hide from Active** (a loop, a monitor) stays out of it.

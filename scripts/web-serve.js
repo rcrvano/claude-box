@@ -279,6 +279,8 @@ async function run() {
   dropSecrets(env);
   // one ssh-agent for the box, in SSH_AUTH_SOCK before anything is spawned (web-ssh.js)
   try { const s = require('./web-ssh.js').start(env); if (s) log('ssh-agent:', s); } catch (e) { warn('ssh-agent:', e.message); }
+  // the box's disk usage, measured in the background by a gentle walker (web-disk.js)
+  try { require('./web-disk.js').start(); } catch (e) { warn('disk usage:', e.message); }
   let apiToken = '';
   try { apiToken = writeApiToken(); } catch (e) { warn('api token:', e.message); }
   try { seedDefaults(); } catch (e) { warn('seeding defaults failed:', e.message); }

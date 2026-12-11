@@ -278,6 +278,13 @@
   .side-foot .mt b{font-weight:600;color:var(--body);overflow:hidden;text-overflow:ellipsis}
   .side-foot .mt .bar{height:4px;border-radius:2px;background:#e3e6ec;margin-top:4px;overflow:hidden}
   .side-foot .mt .bar i{display:block;height:100%;border-radius:2px;background:var(--iris)}
+  .side-foot .mtlink{cursor:pointer;display:contents}
+  .side-foot .mtlink:hover b{color:var(--iris)}
+  .stor .bx{margin:2px 0 14px} .stor .bx .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .stor .bx .hd b{font-size:15px} .stor .bx .bxr{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}
+  .stor .bx .bxr .p{flex:1;min-width:0;font:11.5px var(--mono);color:var(--slate);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .stor .bx .bxr .p.sub{padding-left:14px} .stor .bx .bxr .s{flex:0 0 70px;text-align:right}
+  .stor .bx .bxr .g{flex:0 0 80px;height:4px;border-radius:2px;background:#e3e6ec;overflow:hidden} .stor .bx .bxr .g i{display:block;height:100%;background:var(--iris)}
   .side-foot .mt.hot b{color:var(--err)} .side-foot .mt.hot .bar i{background:var(--err)}
   .side-foot .frow{display:flex;align-items:center;gap:2px}
   .side-foot .frow .sp{flex:1}
@@ -2875,7 +2882,8 @@ function setTraffic(body){
 // own: archive (folder gone, conversation kept) or delete, one session at a time.
 function setStorage(body){
   body.innerHTML=secHtml('Storage','Each session\'s own folder (under tasks/ or tmp/) and its conversation, largest first. Archive removes the folder and keeps the conversation; Delete removes both. Nothing here happens on its own.',
-    '<div class="stor" id="stor"><div class="sub">Measuring folders…</div></div>');
+    '<div class="stor" id="storbox"></div><div class="stor" id="stor"><div class="sub">Loading sessions…</div></div>');
+  storBox();
   fetch('sessions/storage').then(function(r){ return r.json(); }).then(function(o){
     var rows=(o&&o.rows)||[], box=$('stor'); if(!box) return;
     if(!rows.length){ box.innerHTML='<div class="sub">No sessions.</div>'; return; }
@@ -2892,6 +2900,30 @@ function setStorage(body){
     box.onclick=function(e){ var b=e.target.closest('[data-sa]'); if(!b) return; var t=b.dataset.tok;
       if(b.dataset.sa==='archive') sessArchive(t); else if(b.dataset.sa==='restore') sessRestore(t); else delSession(t); };
   }, function(){ var box=$('stor'); if(box) box.innerHTML='<div class="ferr">Could not measure.</div>'; });
+}
+// The box as a whole: what its folders take, from the background walk (web-disk.js), the largest
+// first; each top folder with its biggest subfolders under it. "Measure now" starts a walk.
+function agoTxt(ms){ var t=fmt(Math.floor(ms/1000)); return t==='now'?'just now':t+' ago'; }
+function storBox(){
+  fetch('disk').then(function(r){ return r.json(); }).then(function(o){
+    var box=$('storbox'); if(!box) return;
+    var hd='<div class="hd"><b>Box: '+(o.used!=null?hsize(o.used):'not measured yet')+'</b><span class="sub">'+
+      (o.at?'measured '+agoTxt(o.at)+(o.took?' in '+Math.round(o.took/1000)+' s':'')+' · '+(o.files||0)+' files':'')+
+      (o.scanning?' · measuring now, '+o.progress+' files so far…':'')+'</span>'+
+      (o.scanning?'':'<button class="btn ghost" type="button" data-sb="scan">Measure now</button>')+'</div>'+
+      '<div class="sub">Measured in the background, gently (one file at a time, with pauses), every 6 hours.</div>';
+    var items=o.items||[], tops=items.filter(function(x){ return x.top; }), max=(tops[0]&&tops[0].size)||1, rows='';
+    function rel(p){ return o.root && p.indexOf(o.root+'/')===0 ? p.slice(o.root.length+1) : p; }
+    tops.slice(0,25).forEach(function(t){
+      rows+='<div class="bxr"><span class="p" title="'+esc(t.path)+'">'+esc(rel(t.path))+(t.home?' (home)':'')+'</span><span class="g"><i style="width:'+Math.round(100*t.size/max)+'%"></i></span><span class="s">'+hsize(t.size)+'</span></div>';
+      items.filter(function(x){ return !x.top && x.path.indexOf(t.path+'/')===0 && x.path.slice(t.path.length+1).indexOf('/')<0; })
+        .slice(0,3).forEach(function(c){ if(c.size<t.size*0.1) return;
+          rows+='<div class="bxr"><span class="p sub" title="'+esc(c.path)+'">'+esc(c.path.slice(t.path.length+1))+'</span><span class="g"></span><span class="s">'+hsize(c.size)+'</span></div>'; });
+    });
+    box.innerHTML='<div class="bx">'+hd+rows+'</div>';
+    box.onclick=function(e){ if(e.target.closest('[data-sb="scan"]')) fetch('disk/scan',{method:'POST'}).then(function(){ setTimeout(storBox, 500); }); };
+    if(o.scanning) setTimeout(function(){ if($('storbox')) storBox(); }, 4000);
+  }, function(){});
 }
 function closeSettings(){ $('setd').classList.remove('on'); }
 $('setbtn').addEventListener('click', function(){ openSettings(); });
@@ -5986,10 +6018,17 @@ function pollHost(){
       var bt=m.box.total||(m.mem&&m.mem.total)||0;
       h+=meter('Box RAM', fmtBytes(m.box.used)+(m.box.total?'/'+fmtBytes(m.box.total):''), bt?m.box.used/bt:0, bt&&m.box.used/bt>0.9,
         'Box RAM '+fmtBytes(m.box.used)+(m.box.total?' of '+fmtBytes(m.box.total)+' (cgroup limit)':' — no cgroup limit; bar is the share of host RAM'));
+      // what the box's folders take (workspace + home), from the background walk; click: Settings > Storage
+      var bd=m.box.disk;
+      if(bd){ var dt=(m.disk&&m.disk.total)||0, dk=bd.used!=null;
+        h+='<div class="mtlink" data-act="storage">'+meter('Box disk', dk?fmtBytes(bd.used):(bd.scanning?'…':'—'), dk&&dt?bd.used/dt:0, false,
+          (dk?'The box\'s folders take '+fmtBytes(bd.used)+(dt?' of the '+fmtBytes(dt)+' disk':'')+' · measured '+agoTxt(bd.at):'Not measured yet')+
+          (bd.scanning?' · measuring now ('+bd.progress+' files so far)':'')+' · click for what takes the space')+'</div>'; }
     }
     $('hostm').innerHTML=h;
   }).catch(function(){});
 }
+$('hostm').addEventListener('click', function(e){ if(e.target.closest('[data-act="storage"]')) openSettings('storage'); });
 pollHost(); setInterval(pollHost, 5000);
 
 // ======================= voice alerts (spoken by the browser, no helper on the host) =======================
