@@ -462,6 +462,8 @@
   .frow:hover .go{visibility:visible}
   .frow .more{display:inline-block;background:transparent;border:0;border-radius:6px;color:var(--slate);font-size:15px;cursor:pointer;padding:3px 6px}
   .frow .more:hover{background:var(--hover);color:var(--ink)}
+  .frow .fdl{justify-self:end;display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;background:transparent;border:0;border-radius:6px;color:var(--slate);cursor:pointer;padding:0}
+  .frow .fdl svg{width:16px;height:16px} .frow .fdl:hover{background:var(--hover);color:var(--ink)}
   .frow.root b{color:var(--slate)}
   .fnote{color:var(--mute);font-size:13px;margin:12px 2px 0}
   .fcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 0 10px;font:700 15px var(--display)}
@@ -5173,7 +5175,8 @@ function rowHtml(d){
     '<span class="nm"><span class="nmt"><b>'+title+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span>'+sessBtn(ss)+'</span>'+
     '<span class="ss"'+(d.dir&&n?' title="'+n+' session'+(n>1?'s':'')+'"':'')+'>'+(d.dir?(FSIZES[d.path]==null?'':fmtBytes(FSIZES[d.path])):fmtBytes(d.size))+'</span>'+
     '<span class="wh">'+(d.mtime?fmt(Math.floor(d.mtime/1000)):'')+'</span>'+
-    (d.dir?'<button class="btn go" type="button" data-act="start">Start session</button>':'<span></span>')+
+    (d.dir?'<button class="btn go" type="button" data-act="start">Start session</button>'
+      :'<button class="fdl" type="button" data-act="download" title="Download" aria-label="Download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>')+
     '<button class="more" type="button" data-act="menu" title="More">⋯</button></div>';
 }
 // the sessions button in a folder row: every session there, newest first, and a new one
@@ -5284,6 +5287,7 @@ $('dirs').addEventListener('click', function(e){
   var tk=row.classList.contains('task') && taskAt(row.getAttribute('data-path'));
   if(act && act.getAttribute('data-act')==='sessmenu'){ e.stopPropagation(); openSessMenu(row.getAttribute('data-path'), act); return; }
   if(act && act.getAttribute('data-act')==='menu'){ e.stopPropagation(); if(tk) openTaskMenu(tk.slug, act); else openFolderMenu(rel, act); return; }
+  if(act && act.getAttribute('data-act')==='download'){ e.stopPropagation(); fdownload(rel); return; }
   if(act && act.getAttribute('data-act')==='start'){ if(tk) openTask(tk); else startIn(row.getAttribute('data-path')); return; }
   if(e.shiftKey){ frange(rel); return; }
   if(e.metaKey||e.ctrlKey||fselected().length){ ftoggle(rel); return; }
