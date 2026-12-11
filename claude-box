@@ -12,6 +12,7 @@
 #   claude-box --no-docker — take that away again (both restart the web UI)
 #   claude-box --vscode    — this start with VS Code: a bigger image, a Code tab in each session
 #   claude-box --browser   — this start with a built-in browser (Chromium) in a Browser tab
+#   claude-box --android   — this start with Android: the emulator on this computer, adb in the box, a 📱 panel
 #   claude-box --install   — print how to add claude-box to PATH (changes nothing)
 #   claude-box --env NAME  — use .env.NAME instead of .env (or a path to an env file); combines with
 #                            the others. Each env file is its own box: own home-NAME/, name and ports
@@ -25,10 +26,10 @@ REPO="$(cd "$(dirname "$SELF")" && pwd -P)"
 CALLER_PWD="$PWD"
 PLACEHOLDER='/path/to/your/project'
 
-usage() { sed -n '2,17p' "$SELF" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,18p' "$SELF" | sed 's/^# \{0,1\}//'; }
 
 # ---------------------------------------------------------------- arguments
-action=start; want_tunnel=0; no_proxy=0; force_setup=0; docker_set=''; vscode=0; browser=0
+action=start; want_tunnel=0; no_proxy=0; force_setup=0; docker_set=''; vscode=0; browser=0; android=0
 env_arg="${CLAUDE_BOX_ENV:-}"
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -47,6 +48,7 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     --no-docker)              docker_set=0 ;;
     --vscode)                 vscode=1 ;;
     --browser)                browser=1 ;;
+    --android)                android=1 ;;
     --login)                  action=login ;;
     --install)                action=install ;;
     -h|--help)                action=help ;;
@@ -282,6 +284,14 @@ case "$bind" in
 esac
 bind_name=$([ "$bind_ports" = 1 ] && echo "ports (bridge+mapping)" || echo "host")
 [ "$bind_ports" = 1 ] && compose_files+=(-f docker-compose.ports.yml)
+# --android: only for this start. The emulator runs on this host (scripts/android-host.sh); the box
+# reaches the host's adb server at 127.0.0.1: through host.docker.internal with bridge+ports (Docker
+# Desktop / Colima map it to the host's loopback), directly with the host network.
+if [ "$android" = 1 ]; then
+  compose_files+=(-f docker-compose.android.yml)
+  if [ "$bind_ports" = 1 ]; then compose_files+=(-f docker-compose.android-ports.yml); export ANDROID_ADB_HOST=host.docker.internal
+  else export ANDROID_ADB_HOST=127.0.0.1; fi
+fi
 # A named instance is its own compose project too (the default project is the folder's name,
 # so two checkouts both called claude-box would otherwise be one project).
 name_set="$(env_get CLAUDE_BOX_NAME)"; name="$name_set"
@@ -411,6 +421,11 @@ fi
 # would leave it running). It is stopped only now, after the build, so the old one serves meanwhile.
 recreate=()
 [ "$action" = restart ] && recreate=(--force-recreate)
+# --android: the SDK on first use (asks about Google's licences), then the emulator unless a device is
+# connected; a failure here leaves the box itself starting, the 📱 panel then says what is missing
+if [ "$android" = 1 ]; then
+  "$REPO/scripts/android-host.sh" ensure || echo "⚠ Android is not ready: see above, then $REPO/scripts/android-host.sh setup"
+fi
 WEB_TUNNEL="$([ "$tunnel" = 1 ] && echo 1 || true)" dc up -d ${recreate[@]+"${recreate[@]}"} web
 
 

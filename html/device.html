@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Android</title>
+<!-- The Android panel (scripts/web-device.js): the host's emulator or phone, shown by screenshots
+     (adb screencap) a few times a second; click = tap, drag = swipe, hold = long press, typing goes in
+     as text. Shown in a session's side panel; also opens on its own at /device/. -->
+<style>
+  :root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0e1116);--panel:light-dark(#fff,#161b22);--ink:light-dark(#1f2328,#e6edf3);
+    --mute:light-dark(#656d76,#8b949e);--line:light-dark(#d0d7de,#30363d);--accent:light-dark(#0969da,#4493f8);--bad:light-dark(#d1242f,#f85149)}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+  .bar{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 8px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  .info{color:var(--mute);font-size:12px;margin-left:auto;white-space:nowrap}
+  #stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px;outline:none;position:relative}
+  #stage:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+  #scr{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:14px;box-shadow:0 6px 28px rgba(0,0,0,.25);user-select:none;-webkit-user-drag:none;touch-action:none;cursor:pointer;background:#000}
+  #scr.hidden{display:none}
+  #msg{max-width:420px;text-align:center;color:var(--mute);line-height:1.55}
+  #msg b{color:var(--ink);display:block;margin-bottom:6px;font-size:14px}
+  #msg code{font:12px ui-monospace,Menlo,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+  .nav{display:flex;justify-content:center;gap:8px;padding:6px 9px 9px}
+  .nav button{min-width:44px;min-height:34px;font-size:15px}
+  #kb{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+</style>
+</head>
+<body>
+<div class="bar">
+  <select id="dev" aria-label="Device"></select>
+  <button type="button" id="type" title="Type into the device (or click the screen and just type)">⌨ Type</button>
+  <button type="button" id="shot" title="Save a screenshot">📷</button>
+  <span class="info" id="info"></span>
+</div>
+<div id="stage" tabindex="0" aria-label="The device screen: click to tap, drag to swipe, type to enter text">
+  <img id="scr" class="hidden" alt="Device screen" draggable="false">
+  <div id="msg"></div>
+  <input id="kb" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Text for the device">
+</div>
+<div class="nav">
+  <button type="button" data-key="BACK" title="Back">◁</button>
+  <button type="button" data-key="HOME" title="Home">○</button>
+  <button type="button" data-key="APP_SWITCH" title="Recent apps">▢</button>
+  <button type="button" data-key="VOLUME_DOWN" title="Volume down">🔉</button>
+  <button type="button" data-key="VOLUME_UP" title="Volume up">🔊</button>
+</div>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const scr = $('scr'), msg = $('msg'), stage = $('stage'), kb = $('kb');
+  let serial = '', devs = [], timer = 0, url = '', busy = false, lastOk = 0, frames = [], err = '';
+
+  function say(title, sub) {
+    msg.innerHTML = title ? '<b></b><span></span>' : '';
+    if (title) { msg.querySelector('b').textContent = title; msg.querySelector('span').innerHTML = sub || ''; }
+    scr.classList.toggle('hidden', !!title);
+  }
+  function post(o) {
+    o.serial = serial;
+    return fetch('input', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) })
+      .then((r) => r.json()).then((x) => { if (x.error) throw new Error(x.error); soon(); })
+      .catch((e) => { $('info').textContent = e.message; });
+  }
+  function soon() { clearTimeout(timer); timer = setTimeout(frame, 120); }
+
+  // the device list; the screen loop starts once one is there
+  function loadStatus() {
+    return fetch('status').then((r) => r.json()).then((s) => {
+      devs = (s.devices || []).filter((d) => d.state === 'device');
+      const sel = $('dev'), keep = serial;
+      sel.innerHTML = devs.map((d) => '<option></option>').join('');
+      devs.forEach((d, i) => { sel.options[i].value = d.serial; sel.options[i].textContent = (d.model || d.serial) + (d.emulator ? ' · emulator' : ''); });
+      serial = devs.some((d) => d.serial === keep) ? keep : (devs[0] ? devs[0].serial : '');
+      sel.value = serial; sel.disabled = devs.length < 2;
+      if (!s.enabled) say('Android is off', 'Start the box with <code>./claude-box --android</code>: it starts the emulator on this computer and connects the box to it.');
+      else if (s.error) say('No adb server', 'The box looks for it at <code>' + (s.host || '') + '</code>. On the host run <code>./claude-box --android</code> again.');
+      else if (!serial) say('No device yet', (s.devices || []).length ? 'A device is there but not ready (' + s.devices.map((d) => d.state).join(', ') + '): booting, or waiting for USB debugging to be allowed.' : 'The emulator is starting (a minute on the first boot), or none runs: <code>./claude-box --android</code> on the host.');
+      return !!serial;
+    }).catch(() => { say('The box does not answer', 'Reconnecting…'); return false; });
+  }
+
+  function frame() {
+    clearTimeout(timer);
+    if (document.hidden || !serial || busy) { timer = setTimeout(frame, 600); return; }
+    busy = true;
+    const t0 = Date.now();
+    fetch('screen?serial=' + encodeURIComponent(serial) + '&t=' + t0).then((r) => {
+      if (!r.ok) return r.json().then((x) => { throw new Error(x.error || 'no screen'); });
+      return r.blob();
+    }).then((b) => {
+      const u = URL.createObjectURL(b);
+      scr.onload = () => { if (url) URL.revokeObjectURL(url); url = u; };
+      scr.src = u; say(''); err = ''; lastOk = Date.now();
+      frames.push(Date.now()); frames = frames.filter((x) => Date.now() - x < 3000);
+      const d = devs.find((x) => x.serial === serial);
+      $('info').textContent = (scr.naturalWidth ? scr.naturalWidth + '×' + scr.naturalHeight + ' · ' : '') + (frames.length / 3).toFixed(1) + ' fps';
+      timer = setTimeout(frame, Math.max(60, 250 - (Date.now() - t0)));
+    }).catch((e) => {
+      err = e.message;
+      if (Date.now() - lastOk > 4000) loadStatus().then((ok) => { if (ok) say('No picture', err); });
+      timer = setTimeout(frame, 1500);
+    }).finally(() => { busy = false; });
+  }
+
+  // pointer: a short click taps, a drag swipes, holding still long-presses
+  let down = null;
+  const pt = (e) => {
+    const r = scr.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * scr.naturalWidth / r.width, y: (e.clientY - r.top) * scr.naturalHeight / r.height, cx: e.clientX, cy: e.clientY };
+  };
+  scr.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); stage.focus(); scr.setPointerCapture(e.pointerId); down = Object.assign(pt(e), { t: Date.now() }); });
+  scr.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const p = pt(e), ms = Date.now() - down.t, moved = Math.hypot(p.cx - down.cx, p.cy - down.cy) > 8;
+    if (!moved && ms < 400) post({ type: 'tap', x: down.x, y: down.y });
+    else post({ type: 'swipe', x1: down.x, y1: down.y, x2: moved ? p.x : down.x, y2: moved ? p.y : down.y, ms: Math.max(80, Math.min(3000, ms)) });
+    down = null;
+  });
+  scr.addEventListener('pointercancel', () => { down = null; });
+  scr.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = pt(e), dy = Math.max(-600, Math.min(600, -e.deltaY * 2));
+    post({ type: 'swipe', x1: p.x, y1: p.y, x2: p.x, y2: p.y + dy * scr.naturalHeight / scr.getBoundingClientRect().height, ms: 150 });
+  }, { passive: false });
+
+  // keys: printable characters gather into one `input text`, the rest are key events
+  const KEYMAP = { Enter: 'ENTER', Backspace: 'DEL', Delete: 'FORWARD_DEL', Tab: 'TAB', Escape: 'BACK', ArrowUp: 'DPAD_UP', ArrowDown: 'DPAD_DOWN', ArrowLeft: 'DPAD_LEFT', ArrowRight: 'DPAD_RIGHT', Home: 'MOVE_HOME', End: 'MOVE_END' };
+  let pend = '', pendT = 0;
+  const flush = () => { clearTimeout(pendT); if (pend) { const t = pend; pend = ''; post({ type: 'text', text: t }); } };
+  function onKey(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (KEYMAP[e.key]) { e.preventDefault(); flush(); post({ type: 'key', key: KEYMAP[e.key] }); return; }
+    if (e.key.length === 1) { e.preventDefault(); pend += e.key; clearTimeout(pendT); pendT = setTimeout(flush, 150); }
+  }
+  stage.addEventListener('keydown', onKey);
+  kb.addEventListener('keydown', onKey);
+  stage.addEventListener('paste', (e) => { const t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text') : ''; if (t) { e.preventDefault(); flush(); post({ type: 'text', text: t }); } });
+  $('type').addEventListener('click', () => { kb.focus(); });       // brings up the on-screen keyboard on a tablet
+
+  document.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => post({ type: 'key', key: b.dataset.key })));
+  $('dev').addEventListener('change', (e) => { serial = e.target.value; soon(); });
+  $('shot').addEventListener('click', () => { if (serial) location.href = 'screen?download=1&serial=' + encodeURIComponent(serial); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
+
+  say('Connecting…', '');
+  loadStatus().then(() => frame());
+  setInterval(() => { if (!document.hidden) loadStatus(); }, 5000);
+}
+</script>
+</body>
+</html>

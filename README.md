@@ -127,6 +127,20 @@ reviewers, checks and labels. **Files changed** has a file tree (with 💬 on fi
 diffs with old / new line numbers, each review thread under its line; a file marked Viewed folds. A narrow
 pane opens on Overview, a wide one on Conversation.
 
+**Android** (`./claude-box --android`): test the app on an Android emulator or a USB phone. The emulator
+needs the host's hypervisor, so it runs on the host (macOS: Apple Silicon or Intel; Linux: KVM), not in
+the container; `scripts/android-host.sh` installs what it needs on the first run (Java via Homebrew on a
+Mac, the Android command-line tools, platform-tools, the emulator and an Android 35 image, after asking
+about Google's SDK licences; an existing Android Studio SDK is reused), creates a Pixel 7 AVD
+`claude-box` and starts it. Inside the box `adb` talks to the host's adb server (127.0.0.1:5037, never
+the LAN), so sessions install, open, tap and screenshot the app with plain adb (the `android` skill tells
+them how, Expo included: Metro on port 8081, `adb reverse tcp:8081 tcp:8081`). The 📱 button in a
+session's header opens the device beside the chat: its screen a few times a second, click to tap, drag
+to swipe, hold for a long press, type to enter text, Back / Home / Recents. `scripts/android-host.sh
+status | stop` on the host; on Linux the emulator runs without a window (`ANDROID_HEADLESS=0` for one).
+Windows: run the box in WSL2 with mirrored networking and the emulator from Android Studio on Windows;
+the box then reaches its adb server on 127.0.0.1 the same way (not tested yet).
+
 **Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message

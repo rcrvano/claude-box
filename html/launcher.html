@@ -1250,6 +1250,9 @@
   #artp .ver button+button{border-left:1px solid var(--line)}
   #artp .ver button.on{background:var(--iris);color:#fff}
   #artp .stage{flex:1;min-height:0;background:var(--codebg);position:relative}
+  /* the Android panel (web-device.js) uses the same side panel, in its own unsandboxed frame */
+  #devframe{display:none;position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+  #artp.dev #devframe{display:block} #artp.dev #artframe,#artp.dev #artver,#artp.dev #artwide{display:none}
   #artp iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
   #artp .af{display:flex;align-items:center;gap:6px;padding:5px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mute)}
   #artp .af i{width:7px;height:7px;border-radius:50%;background:var(--live);flex:none}
@@ -1262,7 +1265,7 @@
   .artcard button{border:1px solid var(--line);background:var(--panel);color:var(--iris);font:600 12.5px var(--sans);padding:4px 11px;border-radius:8px;cursor:pointer}
   #rpanel{display:none;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line);font-size:13px;line-height:1.4}
   .app.rp #rpanel{display:flex}
-  #rpbtn.on{background:var(--hover);color:var(--ink)}
+  #rpbtn.on,#devbtn.on{background:var(--hover);color:var(--ink)}
   .rph{display:flex;align-items:center;gap:6px;height:48px;padding:0 8px 0 14px;border-bottom:1px solid var(--line)}
   .rph h3{flex:1;margin:0;font:600 14px var(--sans)}
   .rpbody{flex:1;overflow:auto;padding:0 0 10px}
@@ -1566,6 +1569,7 @@
     <span id="ttl"></span>
     <div class="seg hidden" id="modeseg"><button type="button" data-m="chat">Chat</button><button type="button" data-m="console">Console</button><button type="button" data-m="term" title="A shell (bash) in this session's folder">Terminal</button><button type="button" data-m="files" title="Files in this session's folder">Files</button><button type="button" data-m="pr" title="Pull requests of this session">PR</button><button type="button" data-m="code" class="hidden" title="VS Code in this session's folder">VS Code</button><button type="button" data-m="web" class="hidden" title="The box's own browser (Chromium), shared by all sessions; Claude can use it too">Browser</button></div>
     <a id="popout" class="iconbtn hidden" target="_blank" rel="noopener" title="Open the console in a new browser tab" aria-label="Open the console in a new browser tab">↗</a>
+    <button id="devbtn" class="iconbtn hidden" type="button" title="Android: the device screen beside the chat (./claude-box --android)" aria-label="Android device">📱</button>
     <button id="rpbtn" class="iconbtn" type="button" title="Today: meetings, tasks, PRs, Slack" aria-label="Today panel">◧</button>
   </div>
   <div id="ctxbar" class="hidden" aria-label="This session's pull requests, Slack threads and Jira issues"></div>
@@ -1631,7 +1635,7 @@
     <a class="iconbtn" id="arttab" target="_blank" rel="noopener" title="Open in a new tab" aria-label="Open in a new tab">↗</a>
     <button class="iconbtn" type="button" id="artwide" title="Wide">⤢</button>
     <button class="iconbtn" type="button" id="artclose" title="Close">✕</button></div>
-  <div class="stage"><iframe id="artframe" sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" title="Artifact"></iframe></div>
+  <div class="stage"><iframe id="artframe" sandbox="allow-scripts allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" title="Artifact"></iframe><iframe id="devframe" title="Android device"></iframe></div>
   <div class="af" id="artfoot"><i></i><span></span></div>
 </aside>
 <aside id="rpanel">
@@ -1858,7 +1862,8 @@ var INBOX={open:false, data:null, by:{}, filter:'all', reply:{}, busy:{}, err:{}
 var ACTIVE=null;       // active pane key; null -> the "new session" page
 var CHAT_ON=false;     // web chat available on the server
 var CODE_ON=false;     // VS Code (code-server) available: ./claude-box --vscode
-var BROWSER_ON=false;  // the built-in browser available: ./claude-box --browser
+var BROWSER_ON=false;
+var ANDROID_ON=false;  // the Android panel available: ./claude-box --android  // the built-in browser available: ./claude-box --browser
 var MAXCODE=3;        // Code tabs kept loaded (each is a VS Code window with its own extension host)
 var WS_ROOT='/workspace';   // the workspace folder inside the box (chat/info)
 var WS_HOST='';        // the same folder on the host, only while this browser runs there (VS Code links)
@@ -3650,14 +3655,26 @@ function artResult(p, b){
 }
 function artOpen(p, i){
   if(!p.arts || !p.arts[i] || p.arts[i].err) return;
-  p.artOpen=true; p.artCur=i;
+  p.artOpen=true; p.artCur=i; p.devOpen=false;
   if(PANES[ACTIVE]===p) artRender();
 }
 function artRender(){
   var p=PANES[ACTIVE], app=$('app');
-  var on=!!(p && p.artOpen && p.arts && p.arts.length);
+  var dev=!!(p && p.devOpen && ANDROID_ON);
+  var on=dev || !!(p && p.artOpen && p.arts && p.arts.length);
   app.classList.toggle('art', on);
+  $('artp').classList.toggle('dev', dev); $('devbtn').classList.toggle('on', dev);
   clearInterval(ART_POLL); ART_POLL=null;
+  // the Android panel: its page polls the screen, so it is unloaded whenever it is not shown
+  var df=$('devframe');
+  if(!dev){ if(df.getAttribute('src')) df.removeAttribute('src'); }
+  else {
+    if(!df.getAttribute('src')) df.src='device/';
+    $('artname').textContent='Android'; $('artfile').textContent=''; $('arttab').href='device/';
+    $('artfoot').classList.remove('old');
+    $('artfoot').querySelector('span').textContent='The emulator on the host, through adb · click taps, drag swipes, typing goes in';
+    return;
+  }
   // closed: the frame forgets its file too, or reopening the same file would find it "already shown" and leave it blank
   if(!on){ var af=$('artframe'); af.removeAttribute('src'); delete af.dataset.file; return; }
   var i=Math.min(p.artCur==null?p.arts.length-1:p.artCur, p.arts.length-1), a=p.arts[i], latest=i===p.arts.length-1;
@@ -3682,7 +3699,7 @@ function artRender(){
   }, 2000);
 }
 $('artver').addEventListener('click', function(e){ var b=e.target.closest('button'); var p=PANES[ACTIVE]; if(!b||!p) return; p.artCur=+b.dataset.k; artRender(); });
-$('artreload').addEventListener('click', function(){ var f=$('artframe'); if(f.dataset.file) f.src=artUrl(f.dataset.file)+'?t='+Date.now(); });
+$('artreload').addEventListener('click', function(){ var p=PANES[ACTIVE]; if(p&&p.devOpen){ $('devframe').src='device/'; return; } var f=$('artframe'); if(f.dataset.file) f.src=artUrl(f.dataset.file)+'?t='+Date.now(); });
 $('artwide').addEventListener('click', function(){ $('app').classList.toggle('artwide'); });
 // Resize: drag the panel's left edge. The width is kept in this browser; double-click resets it.
 // While dragging, frames ignore the pointer (an iframe would swallow the moves).
@@ -3707,7 +3724,8 @@ $('artwide').addEventListener('click', function(){ $('app').classList.toggle('ar
   grip.addEventListener('dblclick', function(){ setW(null); ls('cb.artw', ''); app.classList.remove('artwide'); });
   window.addEventListener('resize', function(){ var w=parseInt(app.style.getPropertyValue('--artw'),10); if(w) setW(w); });
 })();
-$('artclose').addEventListener('click', function(){ var p=PANES[ACTIVE]; if(p) p.artOpen=false; artRender(); });
+$('artclose').addEventListener('click', function(){ var p=PANES[ACTIVE]; if(p){ if(p.devOpen) p.devOpen=false; else p.artOpen=false; } artRender(); });
+$('devbtn').addEventListener('click', function(){ var p=PANES[ACTIVE]; if(!p) return; p.devOpen=!p.devOpen; artRender(); });
 
 function addToolResult(p, b){
   var d=p.r.tools[b.tool_use_id]; if(!d) return;
@@ -6733,7 +6751,7 @@ $('menubtn').addEventListener('click', function(){ $('app').classList.toggle('dr
 $('scrim').addEventListener('click', function(){ $('app').classList.remove('drawer'); });
 
 fetch('chat/info').then(function(r){ return r.ok?r.json():{}; }).catch(function(){ return {}; }).then(function(i){
-  CHAT_ON=!!(i&&i.enabled); CODE_ON=!!(i&&i.code); BROWSER_ON=!!(i&&i.browser); codeTheme();
+  CHAT_ON=!!(i&&i.enabled); CODE_ON=!!(i&&i.code); BROWSER_ON=!!(i&&i.browser); ANDROID_ON=!!(i&&i.android); $('devbtn').classList.toggle('hidden', !ANDROID_ON); codeTheme();
   if(i&&i.workspace) WS_ROOT=i.workspace;
   // a vscode:// link opens the path on the machine the browser runs on: only offer it when that is
   // the box's own host (a loopback address), not over a tunnel or from another device
