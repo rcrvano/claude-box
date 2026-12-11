@@ -119,6 +119,14 @@ such a link in the chat, opens it in the Browser tab (a PR or issue in its own t
 window, Slack in the one tab of the shared window),
 or in a new tab of your browser without `--browser`.
 
+**PR tab**: the session's pull requests laid out as on GitHub, read-only. **Overview** puts the state in
+four tiles (checks, review, open threads, size), then what waits for an answer (open review threads and
+change requests), the description and the biggest files. **Conversation** is the timeline: commits,
+comments, reviews with their threads and the code each is about, the merge, and a side column of
+reviewers, checks and labels. **Files changed** has a file tree (with 💬 on files that have threads) and
+diffs with old / new line numbers, each review thread under its line; a file marked Viewed folds. A narrow
+pane opens on Overview, a wide one on Conversation.
+
 **Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message
