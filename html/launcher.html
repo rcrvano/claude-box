@@ -6701,7 +6701,7 @@ setTimeout(function(){ rpSeedSeen(); }, 3000);
   }
   function go(i){ var it=ITEMS[i==null?SEL:i]; if(!it) return; close(); openSession(it.tok); }
   $('q').addEventListener('keydown', function(e){
-    if(e.key==='Enter' && this.value.trim()){ e.preventDefault(); qEl.value=this.value; open(); }
+    if(e.key==='Enter' && this.value.trim()){ e.preventDefault(); qEl.value=this.value; this.value=''; this.blur(); open(); }   // the query moves into the dialog
     else if(e.key==='Escape'){ this.value=''; this.blur(); focusActive(); }
   });
   qEl.addEventListener('input', function(){ run(false); });
