@@ -5,6 +5,8 @@
 //   show_artifact {path, title}  show an HTML page Claude wrote in the web UI's artifact panel.
 //     The file is copied to a snapshot (so an earlier version stays viewable after the file is
 //     rewritten); the launcher sees the call in the chat stream and opens the panel.
+//   box_sessions {query?}               every session of the box, running or stopped (ListAgents sees only running ones)
+//   box_send {session, text}            a message for another session; a stopped one is started to read it
 //   vault_list {}                       the keys in the owner's Vault: names, descriptions, usual places
 //   vault_request {name, reason, path}  ask the owner for one; waits for their answer in the web UI, then
 //     the box writes the key to the path itself (web-vault.js) — the value never comes back here.
@@ -33,6 +35,26 @@ const TOOLS = [{
       title: { type: 'string', description: 'A short name for what it shows, e.g. "Pricing page".' },
     },
     required: ['path'],
+  },
+}, {
+  name: 'box_sessions',
+  description: 'List the sessions of this claude-box, including the ones that are not running right now (ListAgents ' +
+    'shows only running ones): title, token, folder, state, last activity. Use it when the user points you at another ' +
+    'session by name ("ask the ClickHouse session") and ListAgents does not show it.',
+  inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Only sessions whose title or folder contains this (case-insensitive).' } } },
+}, {
+  name: 'box_send',
+  description: 'Send a message to another session of this claude-box. A stopped session is started (resumed with its ' +
+    'whole history) to read it, so it does not need to be running; one that runs in the console is reached with ' +
+    'SendMessage instead. The message arrives as a user turn that names you; the other session answers with ' +
+    'SendMessage (you show up in its ListAgents), so say exactly what you need and that you are waiting.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      session: { type: 'string', description: 'The session\'s token (box_sessions) or its exact title.' },
+      text: { type: 'string', description: 'The message.' },
+    },
+    required: ['session', 'text'],
   },
 }, {
   name: 'vault_list',
@@ -76,6 +98,25 @@ function api(method, p, body, timeoutMs) {
     if (data) req.write(data);
     req.end();
   });
+}
+function ago(sec) {
+  const d = Math.max(0, Date.now() / 1000 - sec);
+  return d < 3600 ? Math.round(d / 60) + 'm ago' : d < 86400 ? Math.round(d / 3600) + 'h ago' : Math.round(d / 86400) + 'd ago';
+}
+async function boxCall(name, args) {
+  const a = args || {};
+  if (name === 'box_sessions') {
+    const o = await api('POST', '/chat/api/sessions', {});
+    if (!o.ok) throw new Error(o.error || 'failed');
+    const q = String(a.query || '').toLowerCase(), me = process.env.CB_SESSION || '';
+    const list = o.sessions.filter((x) => x.token !== me && (!q || (x.title + ' ' + x.cwd).toLowerCase().includes(q))).slice(0, 60);
+    if (!list.length) return 'No sessions' + (q ? ' match "' + a.query + '"' : '') + '.';
+    return list.map((x) => '- ' + (x.title || '(untitled)') + ' [' + x.token + '] · ' + x.state + ' · ' + (x.lastActivity ? ago(x.lastActivity) : '?') + ' · ' + x.cwd).join('\n');
+  }
+  const o = await api('POST', '/chat/api/send', { session: a.session, text: a.text, from: process.env.CB_SESSION || '' });
+  if (!o.ok) throw new Error(o.error || 'failed');
+  return 'Sent to "' + o.title + '"' + (o.woke ? ' (it was not running: started it to read the message)' : '') +
+    '. Its answer comes back as a SendMessage from that session.';
 }
 async function vaultCall(name, args) {
   if (name === 'vault_list') {
@@ -123,6 +164,11 @@ function handle(msg) {
   } else if (method === 'tools/list') reply(id, { tools: TOOLS });
   else if (method === 'tools/call') {
     const name = params && params.name;
+    if (name === 'box_sessions' || name === 'box_send') {
+      boxCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
+        (e) => reply(id, { content: [{ type: 'text', text: 'claude-box: ' + e.message }], isError: true }));
+      return;
+    }
     if (name === 'vault_list' || name === 'vault_request') {
       vaultCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
         (e) => reply(id, { content: [{ type: 'text', text: 'Vault: ' + e.message }], isError: true }));

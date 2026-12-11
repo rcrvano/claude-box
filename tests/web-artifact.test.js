@@ -60,7 +60,7 @@ test('the MCP server speaks JSON-RPC over stdio', async () => {
   p.stdin.end();
   const by = Object.fromEntries(out.map((m) => [m.id, m]));
   assert.strictEqual(by[1].result.serverInfo.name, 'claude-box');
-  assert.deepStrictEqual(by[2].result.tools.map((t) => t.name), ['show_artifact', 'vault_list', 'vault_request']);
+  assert.deepStrictEqual(by[2].result.tools.map((t) => t.name), ['show_artifact', 'box_sessions', 'box_send', 'vault_list', 'vault_request']);
   const line = by[3].result.content[0].text.split('\n')[1];
   assert.strictEqual(JSON.parse(line).path, page);
   assert.strictEqual(by[4].result.isError, true);

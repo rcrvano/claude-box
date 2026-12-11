@@ -3585,7 +3585,8 @@ function artRender(){
   var on=!!(p && p.artOpen && p.arts && p.arts.length);
   app.classList.toggle('art', on);
   clearInterval(ART_POLL); ART_POLL=null;
-  if(!on){ $('artframe').removeAttribute('src'); return; }
+  // closed: the frame forgets its file too, or reopening the same file would find it "already shown" and leave it blank
+  if(!on){ var af=$('artframe'); af.removeAttribute('src'); delete af.dataset.file; return; }
   var i=Math.min(p.artCur==null?p.arts.length-1:p.artCur, p.arts.length-1), a=p.arts[i], latest=i===p.arts.length-1;
   $('artname').textContent=a.title; $('artfile').textContent=a.path.split('/').pop();
   $('artfile').title=a.path;
@@ -3593,7 +3594,7 @@ function artRender(){
   $('artver').classList.toggle('hidden', p.arts.length<2);
   var file=(!latest && a.snap) ? a.snap : a.path, f=$('artframe');
   var src=artUrl(file);
-  if(f.dataset.file!==file){ f.dataset.file=file; ART_SEEN=0; f.src=src; }
+  if(f.dataset.file!==file || !f.getAttribute('src')){ f.dataset.file=file; ART_SEEN=0; f.src=src; }
   $('arttab').href=src;
   $('artfoot').classList.toggle('old', !latest);
   $('artfoot').querySelector('span').textContent=latest ? 'Live: reloads when the file changes · sandboxed, no access to claude-box'
