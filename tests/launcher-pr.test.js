@@ -73,3 +73,20 @@ test('the PR tab is laid out as GitHub does: Overview / Conversation / Files cha
   assert.match(prBlock, /Needs an answer/, 'Overview lists what waits for an answer');
   assert.match(html, /@container \(min-width:820px\)/, 'the tree and the side column appear only when the pane is wide');
 });
+
+test('diffs mark the changed words of a replaced line, and colour code', () => {
+  const vm = require('vm');
+  const pick = (name) => { const i = prBlock.indexOf('function ' + name + '('); let d = 0, k = prBlock.indexOf('{', i);
+    for (; k < prBlock.length; k++) { if (prBlock[k] === '{') d++; else if (prBlock[k] === '}' && --d === 0) break; } return prBlock.slice(i, k + 1); };
+  const vars = prBlock.match(/var PR_KW=.*;\n/)[0] + prBlock.match(/var PR_TOK=.*;\n/)[0];
+  const ctx = { esc: (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) };
+  vm.runInNewContext(vars + ['prTokens', 'prWordDiff', 'prCodeHtml', 'prDiffLines', 'prLineTx'].map(pick).join('\n') + '\nthis.f={prDiffLines,prLineTx,prTokens};', ctx);
+  const L = ctx.f.prDiffLines(['-  safe_divide(rn.total_fact, vh.tvl)', '+  safe_divide(rn.yield_fact, vh.tvl)', '-old()', '+/** new */']);
+  const del = ctx.f.prLineTx(L[0]), add = ctx.f.prLineTx(L[1]);
+  assert.match(del, /<span class="wd">total_fact<\/span>/, 'the removed word is marked');
+  assert.match(add, /<span class="wd">yield_fact<\/span>/, 'the added word is marked');
+  assert.doesNotMatch(add, /class="[^"]*wd[^"]*">safe_divide/, 'unchanged words are not');
+  assert.match(add, /<span class="sf">safe_divide<\/span>/, 'a call is coloured');
+  assert.doesNotMatch(ctx.f.prLineTx(L[3]), /wd/, 'lines with nothing in common get no word marks');
+  assert.strictEqual(ctx.f.prTokens("x = 'a b' -- note").filter((t) => t.k === 'ss' || t.k === 'sc').map((t) => t.t).join('|'), "'a b'|-- note");
+});

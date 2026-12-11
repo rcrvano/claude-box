@@ -25,6 +25,8 @@
     --live:#16a34a; --wait:#e0a100; --work:#d97757; --stop:#9aa7b8; --err:#c2410c; --mic:#2563eb;
     --accent:#d97757;   /* Claude's color where it marks no session state */
     --add:#e7f6ec; --addt:#166534; --del:#fdecea; --delt:#9f1d1d;
+    --addn:#c9f0d4; --deln:#fbd0cc; --addw:#a6e9b9; --delw:#f8b9b3;   /* diff line numbers, changed words */
+    --sy-k:#cf222e; --sy-s:#0a3069; --sy-c:#6e7781; --sy-n:#0550ae; --sy-f:#8250df;   /* code: keyword, string, comment, number, call */
     --needs:#9a6a00; --needs-line:#e9c46a; --problem-line:#f0c2ad; --warn-bg:#fffbea;
     --tint:#eef0fd; --tint-2:#f3f3fe; --tint-3:#e9e9fb; --focus:#c9cce0; --next-bg:#e7eefc;
     --ok:#2f7d4f; --bad:#b91c1c; --bad-bg:#fdecec; --backdrop:rgba(14,17,22,.38);
@@ -42,6 +44,8 @@
     --codebg:#1d2129; --screen:#0b0d12; --screen-line:#262b36; --screen-meta:#8a93a2;
     --stop:#5f6a7a; --err:#f2774a;
     --add:#13301f; --addt:#86e0a6; --del:#3a1719; --delt:#f4a3a3;
+    --addn:#1b4329; --deln:#4f1f22; --addw:#2a6a3e; --delw:#7a2c30;
+    --sy-k:#ff7b72; --sy-s:#a5d6ff; --sy-c:#8b949e; --sy-n:#79c0ff; --sy-f:#d2a8ff;
     --needs:#e3b341; --needs-line:#7a5f1c; --problem-line:#7a3d26; --warn-bg:#29230f;
     --tint:#242853; --tint-2:#1f2245; --tint-3:#2d3163; --focus:#4b5268; --next-bg:#1b2747;
     --ok:#6fcf97; --bad:#f28b82; --bad-bg:#3a1719; --backdrop:rgba(0,0,0,.58);
@@ -489,9 +493,12 @@
   #prv .fah .fp{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #prv .fah .fstat{margin-left:0}
   #prv .dr{display:grid;grid-template-columns:46px 46px minmax(0,1fr);font:12px/1.6 var(--mono)}
   #prv .dr .lo,#prv .dr .ln{text-align:right;padding-right:8px;color:var(--mute);background:var(--codebg);user-select:none}
-  #prv .dr .tx{padding:0 10px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body)}
-  #prv .dr.add .tx,#prv .dr.add .lo,#prv .dr.add .ln{background:var(--add)} #prv .dr.add .tx{color:var(--addt)}
-  #prv .dr.del .tx,#prv .dr.del .lo,#prv .dr.del .ln{background:var(--del)} #prv .dr.del .tx{color:var(--delt)}
+  #prv .dr .tx{padding:0 10px 0 calc(10px + 1.4em);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body)}
+  #prv .dr.add .tx{background:var(--add)} #prv .dr.add .lo,#prv .dr.add .ln{background:var(--addn);color:var(--body)}
+  #prv .dr.del .tx{background:var(--del)} #prv .dr.del .lo,#prv .dr.del .ln{background:var(--deln);color:var(--body)}
+  #prv .dr .sg{display:inline-block;width:1.4em;margin-left:-1.4em;color:var(--mute);user-select:none} #prv .dr.add .sg{color:var(--addt)} #prv .dr.del .sg{color:var(--delt)}
+  #prv .dr.add .wd{background:var(--addw);border-radius:3px} #prv .dr.del .wd{background:var(--delw);border-radius:3px}
+  #prv .sk{color:var(--sy-k)} #prv .ss{color:var(--sy-s)} #prv .sc{color:var(--sy-c);font-style:italic} #prv .sn{color:var(--sy-n)} #prv .sf{color:var(--sy-f)}
   #prv .dr.hk .tx{background:var(--hover);color:var(--slate)} #prv .dr.nl .tx{color:var(--mute)}
   #prv .dthr{padding:10px;background:var(--codebg);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-family:var(--sans)}
   #prv .fout{font:12px var(--sans);color:var(--mute);margin:2px 0 8px}
@@ -4611,23 +4618,75 @@ function prThreadCard(t, withCode){
     (t.outdated?'<span class="pill">outdated</span>':'')+
     '<button type="button" class="tpath" data-goto="'+esc(t.path)+'" title="Show in Files changed">'+esc(t.path)+(t.line?':'+t.line:'')+'</button>'+
     '<span style="margin-left:auto;color:var(--mute)">'+n+' comment'+(n===1?'':'s')+'</span></div>';
-  if(withCode && t.hunk) h+='<div class="thunk">'+t.hunk.split('\n').map(function(l){
-    var c=l.charAt(0); return '<div class="dr '+(l.slice(0,2)==='@@'?'hk':c==='+'?'add':c==='-'?'del':'')+'"><span class="tx">'+esc(l)+'</span></div>'; }).join('')+'</div>';
+  if(withCode && t.hunk) h+='<div class="thunk">'+prDiffLines(t.hunk.split('\n')).map(function(x){
+    return '<div class="dr '+(x.hk?'hk':x.c==='+'?'add':x.c==='-'?'del':'')+'">'+prLineTx(x)+'</div>'; }).join('')+'</div>';
   t.comments.forEach(function(c){ h+='<div class="thrc"><div class="thw"><b>'+esc(c.by)+'</b> '+prAgo(c.at)+'</div>'+ghMd(c.body)+'</div>'; });
   return h+'</div>';
+}
+// Code in diffs: a light, language-agnostic colouring (comments, strings, numbers, keywords, calls),
+// one line at a time, and the words that changed between a removed line and the added one that
+// replaces it, as GitHub marks them.
+var PR_KW=/^(const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|new|class|extends|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|in|of|null|undefined|true|false|this|super|yield|def|elif|lambda|pass|none|self|and|or|not|is|as|with|select|where|join|left|right|inner|outer|on|group|by|order|having|limit|union|all|insert|into|update|set|delete|create|table|when|then|end|distinct|interface|type|enum|public|private|protected|readonly|static|func|package|struct|defer|range|nil|fn|mut|impl|pub|use|match|void|int|string|bool|boolean|number)$/i;
+var PR_TOK=/(\/\/.*$|#\s.*$|--\s.*$|\/\*.*?\*\/)|("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|`(?:\\.|[^`\\])*`?)|(\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b)|([A-Za-z_$][\w$]*)|(\s+)|([\s\S])/g;
+function prTokens(line){
+  var out=[], m; PR_TOK.lastIndex=0;
+  while((m=PR_TOK.exec(line))){ if(!m[0]) break; out.push({t:m[0], k:m[1]?'sc':m[2]?'ss':m[3]?'sn':m[4]?(PR_KW.test(m[4])?'sk':'id'):''}); }
+  for(var i=0;i<out.length;i++) if(out[i].k==='id'){ var j=i+1; while(j<out.length&&/^\s+$/.test(out[j].t)) j++; out[i].k=(out[j]&&out[j].t==='(')?'sf':''; }
+  return out;
+}
+// which tokens of a and b differ: everything between their common start and common end
+function prWordDiff(a, b){
+  var p=0, s=0, ma={}, mb={};
+  while(p<a.length&&p<b.length&&a[p].t===b[p].t) p++;
+  while(s<a.length-p&&s<b.length-p&&a[a.length-1-s].t===b[b.length-1-s].t) s++;
+  var sp=function(x){ return /^\s+$/.test(x.t); }, ns=function(arr){ return arr.filter(function(x){ return !sp(x); }).length; };
+  var same=ns(a.slice(0,p))+ns(a.slice(a.length-s)), total=Math.max(ns(a), ns(b));
+  if(!same || same<total*0.3) return null;                   // lines that share (almost) nothing: no word marks
+  for(var i=p;i<a.length-s;i++) ma[i]=1;
+  for(var k=p;k<b.length-s;k++) mb[k]=1;
+  return [ma, mb];
+}
+function prCodeHtml(toks, marks){
+  var h='';
+  toks.forEach(function(x, i){
+    var c=(x.k||'')+(marks&&marks[i]&&!/^\s+$/.test(x.t)?' wd':'');
+    h+=c?'<span class="'+c.trim()+'">'+esc(x.t)+'</span>':esc(x.t);
+  });
+  return h;
+}
+// a patch's or a hunk's lines -> [{c, body, toks, marks}] with the word marks set on paired -/+ runs
+function prDiffLines(lines){
+  var L=lines.map(function(l){ var c=l.charAt(0), hk=l.slice(0,2)==='@@';
+    return { raw:l, hk:hk, c:hk?'@':c, body:hk?l:(c==='+'||c==='-'||c===' '?l.slice(1):l) }; });
+  L.forEach(function(x){ if(!x.hk) x.toks=prTokens(x.body); });
+  for(var i=0;i<L.length;){
+    if(L[i].c!=='-'){ i++; continue; }
+    var d0=i; while(i<L.length&&L[i].c==='-') i++;
+    var a0=i; while(i<L.length&&L[i].c==='+') i++;
+    for(var k=0;k<Math.min(a0-d0, i-a0);k++){
+      var w=prWordDiff(L[d0+k].toks, L[a0+k].toks);
+      if(w){ L[d0+k].marks=w[0]; L[a0+k].marks=w[1]; }
+    }
+  }
+  return L;
+}
+function prLineTx(x){
+  if(x.hk) return '<span class="tx">'+esc(x.raw)+'</span>';
+  var sign=x.c==='+'||x.c==='-'?x.c:x.c===' '?' ':'';
+  return '<span class="tx">'+(sign?'<span class="sg">'+sign+'</span>':'')+prCodeHtml(x.toks, x.marks)+'</span>';
 }
 // a patch as rows with old / new line numbers; a review thread goes right under the line it is on
 function prDiffRows(patch, ths){
   var o=0, n=0, h='', byNew={}, byOld={}, used={};
   ths.forEach(function(t,i){ if(!t.line) return; var m=t.side==='LEFT'?byOld:byNew; (m[t.line]=m[t.line]||[]).push(i); });
-  String(patch||'').split('\n').forEach(function(l){
-    var c=l.charAt(0), lo='', ln='', cls='', m;
-    if(l.slice(0,2)==='@@'){
+  prDiffLines(String(patch||'').split('\n')).forEach(function(x){
+    var l=x.raw, c=x.c, lo='', ln='', cls='', m;
+    if(x.hk){
       m=/^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l); if(m){ o=+m[1]; n=+m[2]; }
-      h+='<div class="dr hk"><span class="lo"></span><span class="ln"></span><span class="tx">'+esc(l)+'</span></div>'; return;
+      h+='<div class="dr hk"><span class="lo"></span><span class="ln"></span>'+prLineTx(x)+'</div>'; return;
     }
     if(c==='+'){ ln=n++; cls='add'; } else if(c==='-'){ lo=o++; cls='del'; } else if(c==='\\') cls='nl'; else { lo=o++; ln=n++; }
-    h+='<div class="dr '+cls+'"><span class="lo">'+lo+'</span><span class="ln">'+ln+'</span><span class="tx">'+esc(l)+'</span></div>';
+    h+='<div class="dr '+cls+'"><span class="lo">'+lo+'</span><span class="ln">'+ln+'</span>'+prLineTx(x)+'</div>';
     var hits=[]; if(ln!=='') hits=hits.concat(byNew[ln]||[]); if(lo!=='') hits=hits.concat(byOld[lo]||[]);
     hits.forEach(function(i){ if(used[i]) return; used[i]=1; h+='<div class="dthr">'+prThreadCard(ths[i], false)+'</div>'; });
   });
