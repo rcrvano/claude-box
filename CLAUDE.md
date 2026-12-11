@@ -25,13 +25,14 @@ Guidance for Claude Code (and other agents) working in this repository.
   `scripts/web-git.js` — GitHub sign-in from the UI via `gh auth login --web` device codes (`/git`).
   `scripts/web-models.js` — model providers (Claude, GLM, Abliteration, custom) and each chat's model; keys in `~/.claude/web-providers.json` (`/models`).
   `scripts/web-tasks.js` — task workspaces (`/workspace/tasks/<slug>` with a git worktree per repo of `/workspace/repos`, kept fresh by a fetch timer), served at `/tasks`.
-  `scripts/cb-mcp.js` — the box's own MCP server (`claude-box`): `show_artifact` for the artifact panel; `scripts/web-artifact.js` serves those files sandboxed at `/artifact/`.
+  `scripts/cb-mcp.js` — the box's own MCP server (`claude-box`): `show_artifact` for the artifact panel, `vault_list` / `vault_request` for the Vault; `scripts/web-artifact.js` serves those files sandboxed at `/artifact/`.
   `scripts/web-browser.js` — the session's Browser tab: one Chromium for the box (only with `./claude-box --browser`) on Xvfb, shown via x11vnc on a unix socket + noVNC at `/browser/`; Claude's playwright MCP drives it over CDP.
   `scripts/web-archive.js` — archive / restore / delete a session with its own folder (tasks/ or tmp/ only, losses confirmed first) and the Storage list (`/sessions/*`).
   `scripts/browser-slack.js` — runs in Slack's web app in the box browser (an isolated world web-browser.js injects): "Start task / Quick session in claude-box" in a message's menu.
   `scripts/web-cdp-filter.js` — one session's DevTools view of the box browser: only its own window's tabs (web-browser.js serves it at `127.0.0.1:9334/s/<session>`).
   `scripts/web-brief.js` — the right panel's "Current task" card: a model-written title / status / `/resume` table from a digest of the whole transcript plus PR, git and Slack/Jira facts; every build is logged (`/brief/runs`).
   `scripts/web-ssh.js` — one ssh-agent for the box (socket in `/tmp`, in `SSH_AUTH_SOCK` for every session); the sidebar's "Unlock signing key" adds a passphrase-protected key once per start (`/ssh`).
+  `scripts/web-vault.js` — the Vault: the owner's keys / env files encrypted with a vault password of their own; sessions list it and ask (cb-mcp `vault_list` / `vault_request` through `/chat/api/vault/*`), the owner allows in the launcher, the server writes the key to a file — never returns it (`/vault`).
   `scripts/web-viewer.js` — the Files viewer's sandboxed pages for docx and spreadsheets (libraries from `html/vendor`, inlined; the launcher posts the file in), at `/viewer/`.
   `scripts/web-disk.js` — what the box's folders take on disk: a paced background walk (never `du`), cached in `~/.claude/box-disk.json`; the footer's Box disk bar and Settings > Storage (`/disk`).
   `scripts/web-context.js` — the session's context strip: PRs, Slack threads and Jira issues found in its transcript and task folder, with facts from gh and the Today snapshot (`/context`).

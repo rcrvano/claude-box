@@ -725,6 +725,32 @@
   #sshd .err{min-height:18px;margin:8px 0 0;color:var(--red,#d14);font-size:13px}
   #sshd .bt{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
   #sshbtn{color:var(--amber,#b7791f)}
+  /* Vault (web-vault.js): the keys, and a session's request for one */
+  .navbtn .vbadge{margin-left:auto;background:var(--wait);color:#fff;border-radius:999px;font:700 11px var(--sans);padding:1px 7px}
+  .navbtn .vbadge.hidden{display:none}
+  #vaultd,#vreq{position:fixed;inset:0;z-index:62;background:var(--backdrop);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px 16px}
+  #vreq{z-index:64;padding-top:14vh} #vaultd.on,#vreq.on{display:flex}
+  #vaultd .vbox,#vreq .vbox{width:min(860px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(14,17,22,.28);overflow:hidden}
+  #vreq .vbox{width:min(520px,100%);padding:20px 22px;display:block}
+  .vhd{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)} .vhd h2{margin:0;font:700 19px var(--display);color:var(--ink)}
+  .vhd .vst{color:var(--mute);font-size:12.5px;margin-right:auto}
+  .vbd{overflow:auto;padding:14px 18px 18px}
+  .vbd h3,#vreq h3{font:600 13px var(--sans);color:var(--ink);margin:16px 0 8px} .vbd h3:first-child{margin-top:0}
+  .vbd p,#vreq p{color:var(--slate);font-size:13px;line-height:1.45;margin:0 0 10px}
+  .vf{display:flex;flex-direction:column;gap:4px;margin-bottom:10px} .vf label{font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+  .vf input,.vf select,.vf textarea,#vreq input{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:13.5px var(--sans);color:var(--ink);background:var(--paper);box-sizing:border-box;width:100%}
+  .vf textarea{font:12.5px var(--mono);min-height:110px;resize:vertical}
+  .vf input.masked,#vreq input.masked,.vf textarea.masked{-webkit-text-security:disc}
+  .vrow2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .vbt{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap} .vbt .err{color:var(--bad);font-size:13px;margin-right:auto}
+  .vkeys{display:flex;flex-direction:column;gap:6px}
+  .vk{border:1px solid var(--line);border-radius:10px;padding:9px 12px;display:flex;gap:10px;align-items:flex-start}
+  .vk .b{flex:1;min-width:0} .vk .n{font-weight:600;font-size:13.5px;color:var(--ink)} .vk .kd{font:600 10.5px var(--sans);text-transform:uppercase;color:var(--iris);background:var(--tint);border-radius:5px;padding:1px 6px;margin-left:6px}
+  .vk .d{color:var(--slate);font-size:12.5px;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere} .vk .t{color:var(--mute);font:11.5px var(--mono);margin-top:2px}
+  .vk .a{display:flex;gap:4px;flex:none}
+  .vlog{font-size:12px;color:var(--slate)} .vlog div{padding:3px 0;border-bottom:1px solid var(--line)} .vlog b{color:var(--ink)}
+  .vreqk{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;color:var(--body)} .vreqk div{margin:2px 0}
+  .vreqk .w{color:var(--bad)} .vreqk code{font-size:12px}
   #taskd{position:fixed;inset:0;z-index:60;background:var(--backdrop);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px 16px}
   #taskd.on{display:flex}
   #taskd .tbox{width:min(660px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(14,17,22,.28)}
@@ -1341,6 +1367,7 @@
   <button id="tmpbtn" class="navbtn" type="button" title="A throwaway session in a fresh folder under /workspace/tmp"><span class="ico">＋</span>New temp session</button>
   <button id="termbtn" class="navbtn" type="button" title="bash in the container (gh auth login, git, …)"><span class="ico" style="font:600 12px var(--mono)">&gt;_</span>Terminal</button>
   <button id="inboxbtn" class="navbtn" type="button" title="Sessions that need a look: questions, permissions, problems, finished work"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg></span>Inbox<span class="ibadge hidden" id="ibadge"></span></button>
+  <button id="vaultbtn" class="navbtn" type="button" title="Vault: your keys, tokens and env files; sessions ask, you allow"><span class="ico">🔐</span>Vault<span class="vbadge hidden" id="vaultn"></span></button>
   <button id="sshbtn" class="navbtn hidden" type="button" title="git signs commits with an ssh key that has a passphrase: unlock it once for every session until the box restarts"><span class="ico">🔑</span>Unlock signing key</button>
   <div class="searchbox">
     <span class="ico">⌕</span><input id="q" type="text" placeholder="Search history" autocomplete="off" title="Type and press Enter: sessions, folders and history (Cmd+K)">
@@ -1403,6 +1430,11 @@
         <button class="btn ghost" type="button" id="swskip">Skip for now</button><button class="btn" type="button" id="swnext">Continue</button></div>
     </main>
   </div></div>
+  <div id="vaultd" role="dialog" aria-modal="true" aria-label="Vault"><div class="vbox">
+    <div class="vhd"><h2>🔐 Vault</h2><span class="vst" id="vst"></span><button class="btn ghost hidden" type="button" id="vlock">Lock</button><button class="iconbtn" type="button" id="vclose" aria-label="Close" title="Close">✕</button></div>
+    <div class="vbd" id="vbody"></div>
+  </div></div>
+  <div id="vreq" role="dialog" aria-modal="true" aria-label="A session asks for a key"><div class="vbox vsm" id="vreqbox"></div></div>
   <div id="sshd" role="dialog" aria-modal="true" aria-label="Unlock signing key"><div class="sshbox" id="sshform">
     <h2>Unlock signing key</h2>
     <p>The passphrase of <b id="sshkey">your ssh key</b>. The key goes into the box's ssh-agent: every session and terminal signs commits with it until the box restarts. The passphrase is not stored.</p>
@@ -5920,6 +5952,150 @@ function loadRecentJira(){
     if(o.refreshing && $('taskd').classList.contains('on')) TD.poll=setTimeout(loadRecentJira, 3000);
   }).catch(function(){});
 }
+// ======================= Vault (web-vault.js) =======================
+// The owner's keys, encrypted with a vault password of their own (typed once per box start). The
+// dialog adds / edits / removes keys and shows who got what; a session's request (cb-mcp
+// vault_request) pops up as its own dialog with Allow once / Allow for this session / Deny.
+// Values are only ever typed here or revealed here on request; sessions never get one back.
+var VST=null, VEDIT=null, VREQ_SKIP={};
+var VKIND={token:'Token / password', env:'Env file', file:'File'};
+function vpost(op, body){
+  return fetch('vault/'+op,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})})
+    .then(function(r){ return r.json().then(function(o){ if(!o.ok) throw new Error(o.error||'failed'); return o; }); });
+}
+function vaultPoll(){
+  if(document.hidden) return;
+  fetch('vault').then(function(r){ return r.ok?r.json():null; }).then(function(s){ if(s) vaultSet(s); }).catch(function(){});
+}
+function vaultSet(s){
+  VST=s;
+  var n=(s.requests||[]).length; $('vaultn').textContent=n; $('vaultn').classList.toggle('hidden', !n);
+  // the dialog redraws only when what it shows changed (a redraw would wipe a password being typed)
+  var sig=JSON.stringify([s.exists, s.unlocked, s.items, s.grants, (s.requests||[]).map(function(r){ return r.id; })]);
+  if($('vaultd').classList.contains('on') && !VEDIT && sig!==vaultSet.sig){ vaultSet.sig=sig; vaultRender(); }
+  vreqRender();
+}
+function vaultOpen(){ VEDIT=null; vaultSet.sig=''; $('vaultd').classList.add('on'); vaultRender(); vaultPoll(); }
+function vaultClose(){ $('vaultd').classList.remove('on'); VEDIT=null; $('vbody').innerHTML=''; }
+function vpw(id, ph){ return '<input type="text" class="masked" id="'+id+'" placeholder="'+esc(ph)+'" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">'; }
+function vaultRender(){
+  var b=$('vbody'), s=VST||{};
+  $('vst').textContent=!s.exists?'not set up':s.unlocked?'unlocked · '+(s.items||[]).length+' keys':'locked · '+(s.items||[]).length+' keys';
+  $('vlock').classList.toggle('hidden', !s.unlocked);
+  if(!s.exists){
+    b.innerHTML='<h3>Set up the Vault</h3><p>Keys, tokens and whole env files for your projects, encrypted with a password of their own (not the web login, not the signing key). Sessions see only the names and descriptions; when one needs a key it asks, and you allow it once or for that session. The box then writes the key where the session said: the value never goes into a chat.</p>'+
+      '<div class="vrow2"><div class="vf"><label>Vault password</label>'+vpw('vp1','at least 8 characters')+'</div><div class="vf"><label>Again</label>'+vpw('vp2','the same')+'</div></div>'+
+      '<p>There is no way to recover it: forget it and the keys are gone (they are copies anyway).</p><div class="vbt"><span class="err" id="verr"></span><button class="btn" type="button" data-v="setup">Create the Vault</button></div>';
+    return;
+  }
+  if(!s.unlocked && !VEDIT){
+    b.innerHTML='<h3>Unlock</h3><p>Once per box start. Until then sessions can see what keys exist, and their requests wait.</p>'+
+      '<div class="vf">'+vpw('vp1','Vault password')+'</div><div class="vbt"><span class="err" id="verr"></span><button class="btn" type="button" data-v="unlock">Unlock</button></div>'+vaultKeysHtml(s, false)+vaultMoreHtml(s);
+    setTimeout(function(){ var i=$('vp1'); if(i) i.focus(); }, 30);
+    return;
+  }
+  if(VEDIT){ b.innerHTML=vaultFormHtml(VEDIT); return; }
+  b.innerHTML='<div class="vbt" style="justify-content:space-between"><p style="margin:0">Sessions see the names and descriptions below and ask for a key when they need it (the <code>vault_request</code> tool).</p><button class="btn" type="button" data-v="add">＋ Add key</button></div>'+
+    vaultKeysHtml(s, true)+vaultMoreHtml(s);
+}
+function vaultKeysHtml(s, edit){
+  var it=s.items||[];
+  if(!it.length) return '<h3>Keys</h3><p>No keys yet.</p>';
+  return '<h3>Keys</h3><div class="vkeys">'+it.map(function(k){
+    return '<div class="vk"><div class="b"><div class="n">'+esc(k.name)+'<span class="kd">'+esc(VKIND[k.kind]||k.kind)+'</span>'+(k.project?' <span style="color:var(--mute);font-weight:400">· '+esc(k.project)+'</span>':'')+'</div>'+
+      (k.description?'<div class="d">'+esc(k.description)+'</div>':'')+
+      ((k.target||k.envName)?'<div class="t">'+(k.envName?esc(k.envName)+' → ':'')+esc(k.target||'')+'</div>':'')+'</div>'+
+      (edit?'<div class="a"><button class="btn ghost" type="button" data-v="edit" data-id="'+esc(k.id)+'">Edit</button><button class="btn ghost" type="button" data-v="del" data-id="'+esc(k.id)+'">Delete</button></div>':'')+'</div>';
+  }).join('')+'</div>';
+}
+function vaultMoreHtml(s){
+  var h='';
+  if((s.requests||[]).length) h+='<h3>Waiting for your answer</h3><div class="vkeys">'+s.requests.map(function(r){
+    return '<div class="vk"><div class="b"><div class="n">'+esc(r.title||r.session)+' → '+esc(r.item.name)+'</div><div class="d">'+esc(r.reason||'')+'</div></div>'+
+      '<div class="a"><button class="btn" type="button" data-v="answer" data-id="'+esc(r.id)+'">Answer</button></div></div>'; }).join('')+'</div>';
+  if((s.grants||[]).length){
+    var names={}; (s.items||[]).forEach(function(k){ names[k.id]=k.name; });
+    h+='<h3>Allowed for a session</h3><div class="vkeys">'+s.grants.map(function(g){
+      return '<div class="vk"><div class="b"><div class="n">'+esc(g.title||g.session)+'</div><div class="d">'+g.items.map(function(i){ return esc(names[i]||i); }).join(', ')+'</div></div>'+
+        '<div class="a"><button class="btn ghost" type="button" data-v="revoke" data-s="'+esc(g.session)+'">Revoke</button></div></div>'; }).join('')+'</div>';
+  }
+  h+='<h3>Recent decisions</h3><div class="vlog" id="vlog">…</div>';
+  setTimeout(function(){ fetch('vault/log').then(function(r){ return r.json(); }).then(function(o){ var e=$('vlog'); if(!e) return;
+    var a=(o.log||[]).slice(0,30);
+    e.innerHTML=a.length?a.map(function(x){ return '<div>'+esc(new Date(x.at).toLocaleString())+' · <b>'+esc(x.key)+'</b> → '+esc(x.title||x.session)+' · '+esc(x.decision)+(x.path?' · <code>'+esc(x.path)+'</code>':'')+'</div>'; }).join(''):'Nothing yet.'; }).catch(function(){}); }, 0);
+  return h;
+}
+function vaultFormHtml(k){
+  var kind=k.kind||'env';
+  return '<h3>'+(k.id?'Edit “'+esc(k.name)+'”':'Add a key')+'</h3>'+
+    '<div class="vrow2"><div class="vf"><label>Name</label><input id="vfn" value="'+esc(k.name||'')+'" placeholder="staking-api dev env"></div>'+
+    '<div class="vf"><label>Kind</label><select id="vfk">'+Object.keys(VKIND).map(function(x){ return '<option value="'+x+'"'+(x===kind?' selected':'')+'>'+VKIND[x]+'</option>'; }).join('')+'</select></div></div>'+
+    '<div class="vrow2"><div class="vf"><label>Project / environment</label><input id="vfp" value="'+esc(k.project||'')+'" placeholder="staking-api · dev"></div>'+
+    '<div class="vf"><label>Usual place (relative to the session folder)</label><input id="vft" value="'+esc(k.target||'')+'" placeholder="staking-api/.env"></div></div>'+
+    '<div class="vf" id="vfenvw"'+(kind==='token'?'':' style="display:none"')+'><label>Variable name (a token goes into the env file as NAME=value)</label><input id="vfe" value="'+esc(k.envName||'')+'" placeholder="GITHUB_TOKEN"></div>'+
+    '<div class="vf"><label>What it is (sessions read this)</label><textarea id="vfd" style="font-family:var(--sans);min-height:60px" placeholder="The .env for running staking-api tests against the dev environment: DB, RPC endpoints, API keys">'+esc(k.description||'')+'</textarea></div>'+
+    '<div class="vf"><label>Value'+(k.id?' (leave empty to keep the stored one)':'')+'</label><textarea id="vfv" class="'+(kind==='token'?'masked':'')+'" spellcheck="false" autocomplete="off" placeholder="'+(kind==='token'?'the token':'the whole file')+'"></textarea>'+
+    '<div class="vbt" style="justify-content:flex-start"><label class="btn ghost" style="cursor:pointer">Load from a file…<input type="file" id="vff" hidden></label>'+(k.id?'<button class="btn ghost" type="button" data-v="reveal" data-id="'+esc(k.id)+'">Show stored value</button>':'')+'</div></div>'+
+    '<div class="vbt"><span class="err" id="verr"></span><button class="btn ghost" type="button" data-v="cancel">Cancel</button><button class="btn" type="button" data-v="save">Save</button></div>';
+}
+function verr(t){ var e=$('verr'); if(e) e.textContent=t||''; }
+$('vaultbtn').addEventListener('click', vaultOpen);
+$('vclose').addEventListener('click', vaultClose);
+$('vlock').addEventListener('click', function(){ vpost('lock').then(vaultSet); });
+$('vaultd').addEventListener('click', function(e){
+  if(e.target===this){ vaultClose(); return; }
+  var b=e.target.closest('[data-v]'); if(!b) return; var a=b.dataset.v, id=b.dataset.id;
+  if(a==='setup'){ var p1=$('vp1').value, p2=$('vp2').value; if(p1!==p2){ verr('The two passwords differ.'); return; }
+    vpost('setup',{password:p1}).then(function(s){ vaultSet(s); vaultRender(); }, function(er){ verr(er.message); }); }
+  else if(a==='unlock') vpost('unlock',{password:$('vp1').value}).then(function(s){ vaultSet(s); vaultRender(); }, function(er){ verr(er.message); var i=$('vp1'); if(i) i.select(); });
+  else if(a==='add'){ VEDIT={}; vaultRender(); }
+  else if(a==='answer'){ delete VREQ_SKIP[id]; $('vreqbox').dataset.id=''; vreqRender(); }
+  else if(a==='edit'){ VEDIT=Object.assign({}, (VST.items||[]).filter(function(k){ return k.id===id; })[0]||{}); vaultRender(); }
+  else if(a==='cancel'){ VEDIT=null; vaultRender(); }
+  else if(a==='del'){ var k=(VST.items||[]).filter(function(x){ return x.id===id; })[0]; if(k && confirm('Delete “'+k.name+'” from the Vault?')) vpost('remove',{id:id}).then(vaultSet); }
+  else if(a==='revoke') vpost('revoke',{session:b.dataset.s}).then(vaultSet);
+  else if(a==='reveal') vpost('reveal',{id:id}).then(function(o){ var t=$('vfv'); t.value=o.value; t.classList.remove('masked'); }, function(er){ verr(er.message); });
+  else if(a==='save'){
+    var body={id:VEDIT.id, name:$('vfn').value, kind:$('vfk').value, project:$('vfp').value, target:$('vft').value, envName:$('vfe').value, description:$('vfd').value};
+    var v=$('vfv').value; if(v || !VEDIT.id) body.value=v;
+    vpost('put', body).then(function(){ VEDIT=null; vaultPoll(); fetch('vault').then(function(r){ return r.json(); }).then(function(s){ vaultSet(s); vaultRender(); }); }, function(er){ verr(er.message); });
+  }
+});
+$('vaultd').addEventListener('change', function(e){
+  if(e.target.id==='vfk'){ $('vfenvw').style.display=e.target.value==='token'?'':'none'; $('vfv').classList.toggle('masked', e.target.value==='token'); }
+  if(e.target.id==='vff' && e.target.files[0]){ var f=e.target.files[0], rd=new FileReader();
+    rd.onload=function(){ $('vfv').value=String(rd.result); if(!$('vfn').value) $('vfn').value=f.name; }; rd.readAsText(f); }
+});
+$('vaultd').addEventListener('keydown', function(e){
+  if(e.key==='Escape'){ e.stopPropagation(); if(VEDIT){ VEDIT=null; vaultRender(); } else vaultClose(); }
+  if(e.key==='Enter' && e.target.id==='vp1' && !$('vp2')){ e.preventDefault(); $('vaultd').querySelector('[data-v="unlock"]').click(); }
+});
+// a session's request: one at a time, the oldest first
+function vreqRender(){
+  var rq=((VST&&VST.requests)||[]).filter(function(r){ return !VREQ_SKIP[r.id]; })[0], box=$('vreqbox');
+  if(!rq){ $('vreq').classList.remove('on'); box.dataset.id=''; return; }
+  if(box.dataset.id===rq.id && $('vreq').classList.contains('on')) return;
+  box.dataset.id=rq.id;
+  box.innerHTML='<h3 style="margin-top:0;font:700 18px var(--display)">🔐 A session asks for a key</h3>'+
+    '<div class="vreqk"><div><b>'+esc(rq.title||rq.session)+'</b> wants <b>'+esc(rq.item.name)+'</b> <span class="kd" style="font-size:11px;color:var(--iris)">'+esc(VKIND[rq.item.kind]||'')+'</span></div>'+
+    '<div>Why: '+esc(rq.reason||'(no reason given)')+'</div>'+
+    '<div>Writes to: <code>'+esc(rq.path)+'</code>'+(rq.exists?(rq.item.kind==='token'?' (adds or replaces '+esc(rq.item.envName||'the variable')+')':' <span class="w">(replaces the existing file)</span>'):'')+'</div>'+
+    (rq.ignored===false?'<div class="w">⚠ This file is not git-ignored in its repo.</div>':'')+'</div>'+
+    (VST.unlocked?'':'<p>The Vault is locked: its password first.</p><div class="vf">'+vpw('vrp','Vault password')+'</div>')+
+    '<div class="vbt"><span class="err" id="vrerr"></span><button class="btn ghost" type="button" data-r="later">Later</button><button class="btn ghost" type="button" data-r="deny">Deny</button>'+
+    '<button class="btn ghost" type="button" data-r="session">Allow for this session</button><button class="btn" type="button" data-r="once">Allow once</button></div>';
+  $('vreq').classList.add('on');
+}
+$('vreq').addEventListener('click', function(e){
+  var b=e.target.closest('[data-r]'); if(!b) return;
+  var id=$('vreqbox').dataset.id, how=b.dataset.r, er=$('vrerr');
+  if(how==='later'){ VREQ_SKIP[id]=1; $('vreqbox').dataset.id=''; vreqRender(); return; }
+  var unlock=(!VST.unlocked && how!=='deny') ? vpost('unlock',{password:($('vrp')||{}).value||''}) : Promise.resolve();
+  unlock.then(function(){ return vpost('decide',{id:id, decision:how}); })
+    .then(function(){ $('vreqbox').dataset.id=''; vaultPoll(); }, function(x){ er.textContent=x.message; });
+});
+vaultPoll(); setInterval(vaultPoll, 4000);
+
 // the box's ssh-agent (web-ssh.js): when git signs with an ssh key that is not unlocked yet, the
 // sidebar shows "Unlock signing key"; one passphrase per box start serves every session
 var SSHST=null;

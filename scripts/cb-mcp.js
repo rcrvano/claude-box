@@ -5,10 +5,14 @@
 //   show_artifact {path, title}  show an HTML page Claude wrote in the web UI's artifact panel.
 //     The file is copied to a snapshot (so an earlier version stays viewable after the file is
 //     rewritten); the launcher sees the call in the chat stream and opens the panel.
+//   vault_list {}                       the keys in the owner's Vault: names, descriptions, usual places
+//   vault_request {name, reason, path}  ask the owner for one; waits for their answer in the web UI, then
+//     the box writes the key to the path itself (web-vault.js) — the value never comes back here.
 // Snapshots: ~/.claude/web-artifacts/<16 hex of the path's sha1>/<epoch ms>-<6 hex>.<ext>
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const http = require('http');
 
 const HOME = process.env.HOME || '/home/node';
 const SNAP_DIR = process.env.CB_ARTIFACT_DIR || path.join(HOME, '.claude', 'web-artifacts');
@@ -30,7 +34,62 @@ const TOOLS = [{
     },
     required: ['path'],
   },
+}, {
+  name: 'vault_list',
+  description: 'List the keys the user keeps in the box\'s Vault (API tokens, whole .env files for a project or ' +
+    'environment, kubeconfigs, certificates): name, kind, what it is for and where it usually goes. Values are never ' +
+    'shown. Use it when a task needs credentials (to run tests, reach a database or an environment) before asking ' +
+    'the user to paste anything.',
+  inputSchema: { type: 'object', properties: {} },
+}, {
+  name: 'vault_request',
+  description: 'Ask the user for one key from the Vault. The user sees your reason and the path in the web UI and ' +
+    'allows it once, for this session, or denies; the call waits for that (up to 10 minutes). When allowed, the box ' +
+    'itself writes the key to the path (mode 600): a whole file for an env file or a file, a NAME=value line in an ' +
+    'env file for a token. You get back only where it was written, never the value: do not print the file, and do ' +
+    'not commit it.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'The key\'s name, exactly as vault_list shows it.' },
+      reason: { type: 'string', description: 'What you need it for, in one sentence the user will read, e.g. "run the integration tests of staking-api against dev".' },
+      path: { type: 'string', description: 'Where to write it: absolute, or relative to the session folder (e.g. "staking-api/.env"). Optional when the key has a usual place.' },
+    },
+    required: ['name', 'reason'],
+  },
 }];
+
+// the box's sidecar, with the per-start API token (only /chat/api/* takes it)
+const PORT = parseInt(process.env.WEB_TERMINAL_PORT || '7681', 10);
+function api(method, p, body, timeoutMs) {
+  let token = '';
+  try { token = fs.readFileSync(path.join(HOME, '.claude', '.cb-api-token'), 'utf8').trim(); } catch (_) {}
+  return new Promise((resolve, reject) => {
+    const data = body ? JSON.stringify(body) : null;
+    const req = http.request({ host: '127.0.0.1', port: PORT, method, path: p,
+      headers: { 'content-type': 'application/json', 'x-cb-api-token': token } }, (res) => {
+      let out = ''; res.on('data', (d) => { out += d; });
+      res.on('end', () => { try { resolve(JSON.parse(out)); } catch (_) { reject(new Error('HTTP ' + res.statusCode + ': ' + out.slice(0, 200))); } });
+    });
+    req.on('error', reject);
+    req.setTimeout(timeoutMs || 30000, () => req.destroy(new Error('timeout')));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+async function vaultCall(name, args) {
+  if (name === 'vault_list') {
+    const o = await api('POST', '/chat/api/vault/catalog', {});
+    if (!o.keys || !o.keys.length) return 'The Vault has no keys yet. The user adds them in the web UI (🔐 Vault in the sidebar).';
+    return (o.unlocked ? '' : 'The Vault is locked right now: a request will wait until the user unlocks it.\n') +
+      o.keys.map((k) => '- ' + k.name + ' [' + k.kind + (k.envName ? ' ' + k.envName : '') + ']' + (k.project ? ' (' + k.project + ')' : '') +
+        (k.description ? ': ' + k.description.replace(/\s+/g, ' ') : '') + (k.defaultPath ? ' — usually goes to ' + k.defaultPath : '')).join('\n');
+  }
+  const a = args || {};
+  const o = await api('POST', '/chat/api/vault/request', { session: process.env.CB_SESSION || '', name: a.name, reason: a.reason, path: a.path, cwd: process.cwd() }, 11 * 60 * 1000);
+  if (o.written) return 'Allowed (' + o.decision + '): "' + a.name + '" was written to ' + o.written + '. Do not print it or commit it.' + (o.note ? '\n' + o.note : '');
+  throw new Error(o.error || 'not allowed');
+}
 
 function under(p, roots) { return roots.some((r) => p === r || p.startsWith(r.replace(/\/+$/, '') + '/')); }
 
@@ -64,6 +123,11 @@ function handle(msg) {
   } else if (method === 'tools/list') reply(id, { tools: TOOLS });
   else if (method === 'tools/call') {
     const name = params && params.name;
+    if (name === 'vault_list' || name === 'vault_request') {
+      vaultCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
+        (e) => reply(id, { content: [{ type: 'text', text: 'Vault: ' + e.message }], isError: true }));
+      return;
+    }
     if (name !== 'show_artifact') { fail(id, -32602, 'unknown tool: ' + name); return; }
     try {
       const r = showArtifact(params.arguments, process.cwd());

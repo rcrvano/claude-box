@@ -14,6 +14,8 @@
 //   /tasks       -> task workspaces: GET list, POST /tasks/{open,archive,reopen,refresh,forget,add-repos,repo-add}
 //   /auth        -> web login: GET /auth/state, POST /auth/password {user, password, current} (web-auth.js)
 //   /ssh         -> the box's ssh-agent: GET /ssh/status, POST /ssh/unlock {passphrase} (web-ssh.js)
+//   /vault       -> the owner's keys (web-vault.js): GET /vault, POST /vault/{setup,unlock,lock,put,reveal,remove,decide,revoke}, GET /vault/log;
+//                   sessions: POST /chat/api/vault/{catalog,request} (the API token's door; never a value back)
 //   /viewer      -> the Files viewer's sandboxed pages for office files: GET /viewer/docx, /viewer/sheet (web-viewer.js)
 //   /disk        -> the box's disk usage from the background walk: GET /disk (largest folders), POST /disk/scan (web-disk.js)
 //   /git         -> GitHub via gh: GET /git/status, GET /git/repos, POST /git/{login,login/cancel,logout,identity} (web-git.js)
@@ -46,6 +48,8 @@ const context = require('./web-context.js');
 const sshAgent = require('./web-ssh.js');
 const boxDisk = require('./web-disk.js');
 const viewer = require('./web-viewer.js');
+const vault = require('./web-vault.js');
+vault.init({ title: (s) => { const r = registry.get(s) || registry.list().find((x) => x.name === s); return (r && (r.title || r.name)) || s; } });
 const guard = webGuard.makeGuard();
 
 // The address the listeners bind to inside the container. WEB_LISTEN_ADDR is set only by the
@@ -677,6 +681,32 @@ const handler = (req, res) => {
         }[op];
         if (!run) { json(res, 404, { ok: false, error: 'unknown op' }); return; }
         ok(Promise.resolve().then(run));
+      });
+      return;
+    }
+    // the vault, sessions' side: the catalog and a request that waits for the owner's answer
+    if (path === '/chat/api/vault/catalog') { json(res, 200, Object.assign({ ok: true }, vault.catalog())); return; }
+    if (path === '/chat/api/vault/request' && req.method === 'POST') {
+      readJson(req, 16 << 10, (o) => {
+        vault.request(o).then((r) => json(res, 200, Object.assign({ ok: false }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));
+      });
+      return;
+    }
+    // the vault, the owner's side (browser login only: the API token never reaches these paths)
+    if (path === '/vault' || path === '/vault/log' || path.startsWith('/vault/')) {
+      if (path === '/vault') { json(res, 200, vault.state()); return; }
+      if (path === '/vault/log') { json(res, 200, { log: vault.log() }); return; }
+      if (req.method !== 'POST') { json(res, 405, { ok: false }); return; }
+      readJson(req, 2 << 20, (o) => {
+        o = o || {};
+        try {
+          const op = path.slice('/vault/'.length);
+          const r = op === 'setup' ? vault.setup(o) : op === 'unlock' ? vault.unlock(o) : op === 'lock' ? vault.lock()
+            : op === 'put' ? vault.put(o) : op === 'reveal' ? vault.reveal(o.id) : op === 'remove' ? vault.remove(o.id)
+            : op === 'decide' ? vault.decide(o.id, o.decision) : op === 'revoke' ? vault.revoke(o.session, o.id) : null;
+          if (!r) { json(res, 404, { ok: false, error: 'unknown op' }); return; }
+          json(res, 200, Object.assign({ ok: true }, r));
+        } catch (e) { json(res, 400, { ok: false, error: String(e.message || e) }); }
       });
       return;
     }
