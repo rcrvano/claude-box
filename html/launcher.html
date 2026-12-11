@@ -2001,7 +2001,7 @@ var VOICE=(function(){
       var msg = e.error==='not-allowed' || e.error==='service-not-allowed'
         ? 'Microphone access was denied. Allow it in the browser (it needs https — port 8443 or the tunnel).'
         : (e.error==='audio-capture'
-          ? 'The browser could not take audio from the microphone: it is busy in another app (Zoom, Meet, a call), the OS has not given this browser the mic (macOS: System Settings → Privacy & Security → Microphone), or no input device is selected.'
+          ? 'The browser could not take audio from the microphone: the sound server (PulseAudio/PipeWire) is not running or the device is busy/muted (Linux: `pactl info`, check the mic), another app (Zoom, Meet, a call) is using it, or the OS has not given this browser the mic (macOS: System Settings → Privacy & Security → Microphone).'
           : (e.error==='network' ? 'Voice recognition needs internet access (the browser uses its cloud recognizer).' : 'Voice input error: '+e.error));
       note(p, esc(msg), true);
     };
