@@ -960,6 +960,20 @@
                 font:13px/1.55 var(--mono);white-space:pre;overflow:auto;tab-size:4}
   #fed .emsg{padding:28px 18px;color:var(--slate);font-size:13.5px}
   #fed a.btn{text-decoration:none}
+  /* file viewer: images and PDFs inline, docx / spreadsheets in a sandboxed frame (web-viewer.js) */
+  #fview{position:fixed;inset:0;z-index:61;background:var(--backdrop);display:none;align-items:stretch;justify-content:center;padding:4vh 16px}
+  #fview.on{display:flex}
+  #fview .vbox{width:min(1100px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 64px rgba(14,17,22,.28);display:flex;flex-direction:column;overflow:hidden}
+  #fview .vhead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #fview .vhead .nm{font:600 13px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;direction:rtl;text-align:left}
+  #fview .vhead .st{color:var(--mute);font-size:12px;white-space:nowrap}
+  #fview a.btn{text-decoration:none}
+  #fview .vbody{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--paper);overflow:auto}
+  #fview .vbody img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
+  #fview .vbody img.full{max-width:none;max-height:none;cursor:zoom-out;align-self:flex-start}
+  #fview .vbody iframe{width:100%;height:100%;border:0;background:#fff;align-self:stretch}
+  #fview .vbody .vmsg{color:var(--slate);font-size:13.5px;padding:28px}
+  @media (max-width:760px){ #fview{padding:0} #fview .vbox{border-radius:0;border:0} }
   #agv kbd{font:11px var(--mono);color:var(--mute);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
   #agv .abody .subfeed{max-height:none;border-left:0;padding-left:0;margin:0}
   #agv .aprompt{margin-bottom:10px;font-size:12.5px;color:var(--slate)} #agv .aprompt summary{cursor:pointer}
@@ -1316,6 +1330,13 @@
     <div class="ahead"><button class="btn ghost" type="button" id="agback">← Back to chat</button>
       <span class="agdot" id="agvdot"></span><div class="ttl"><div class="nm" id="agvnm"></div><div class="d" id="agvd"></div></div><kbd>esc</kbd></div>
     <div class="abody" id="agvbody"></div>
+  </div></div>
+  <div id="fview" role="dialog" aria-label="View file"><div class="vbox">
+    <div class="vhead"><span class="nm" id="fvnm"></span><span class="st" id="fvst"></span>
+      <button class="btn ghost" type="button" id="fvdl" title="Download">⇩ Download</button>
+      <a class="btn ghost" id="fvraw" target="_blank" rel="noopener" title="Open the file as is in a new tab">Raw ↗</a>
+      <button class="btn ghost" type="button" id="fvclose">Close</button></div>
+    <div class="vbody" id="fvbody"></div>
   </div></div>
   <div id="fed" role="dialog" aria-label="Edit file"><div class="ebox">
     <div class="ehead"><span class="nm" id="fednm"></span><span class="st" id="fedst"></span>
@@ -5220,7 +5241,48 @@ function startIn(path){ if(CHAT_ON) newChat(path); else newConsole(); }
 function fraw(rel){ window.open('workspace/file?p='+encodeURIComponent(rel), '_blank', 'noopener'); }
 // media and archives open in a tab; anything else goes to the text editor (which refuses binary files)
 var NOEDIT=/\.(png|jpe?g|gif|webp|ico|bmp|pdf|mp4|webm|mov|mp3|wav|ogg|m4a|zip|gz|tgz|tar|7z|rar|jar|woff2?|ttf|otf|exe|bin|so|dylib|o|a|class|pyc|sqlite|db)$/i;
-function fopen(rel){ if(NOEDIT.test(rel)) fraw(rel); else fedOpen(rel); }
+function fopen(rel){ var k=viewKind(rel); if(k) fviewOpen(rel, k); else if(NOEDIT.test(rel)) fraw(rel); else fedOpen(rel); }
+
+// ---- file viewer: pictures and PDFs straight from workspace/file; docx and spreadsheets in a
+// sandboxed page of their own (web-viewer.js: an opaque origin that can fetch nothing), which gets
+// the file's bytes by postMessage — a workspace file never renders into this page.
+var VIEW_KINDS={img:/\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i, pdf:/\.pdf$/i, docx:/\.docx$/i, sheet:/\.(xlsx|xlsm|xlsb|xls|ods)$/i};
+function viewKind(rel){ for(var k in VIEW_KINDS) if(VIEW_KINDS[k].test(rel)) return k; return ''; }
+var FVIEW={rel:null, frame:null, buf:null};
+function fviewOpen(rel, kind){
+  var url='workspace/file?p='+encodeURIComponent(rel), body=$('fvbody');
+  FVIEW={rel:rel, frame:null, buf:null};
+  $('fvnm').textContent=rel; $('fvst').textContent=''; $('fvraw').href=url;
+  body.innerHTML=''; $('fview').classList.add('on');
+  if(kind==='img'){
+    var im=document.createElement('img'); im.alt=rel; im.src=url;
+    im.onload=function(){ $('fvst').textContent=im.naturalWidth+'×'+im.naturalHeight; };
+    im.onerror=function(){ body.innerHTML='<div class="vmsg">Cannot show this picture.</div>'; };
+    im.onclick=function(){ im.classList.toggle('full'); };
+    body.appendChild(im); return;
+  }
+  if(kind==='pdf'){ var pf=document.createElement('iframe'); pf.src=url; pf.title=rel; body.appendChild(pf); return; }
+  body.innerHTML='<div class="vmsg">Loading…</div>';
+  fetch(url).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.arrayBuffer(); }).then(function(buf){
+    if(FVIEW.rel!==rel) return;
+    $('fvst').textContent=fsize(buf.byteLength);
+    FVIEW.buf=buf;
+    var f=document.createElement('iframe'); f.title=rel;
+    f.setAttribute('sandbox','allow-scripts allow-popups');       // the page's own CSP sandboxes it too
+    f.src='viewer/'+kind; FVIEW.frame=f;
+    body.innerHTML=''; body.appendChild(f);
+  }).catch(function(e){ if(FVIEW.rel===rel) body.innerHTML='<div class="vmsg">Cannot load the file: '+esc(e.message)+'</div>'; });
+}
+window.addEventListener('message', function(e){
+  var f=FVIEW.frame, d=e.data;
+  if(!f || e.source!==f.contentWindow || !d) return;
+  if(d.cbView==='ready' && FVIEW.buf){ var b=FVIEW.buf; FVIEW.buf=null; f.contentWindow.postMessage({cbView:'file', name:FVIEW.rel, buf:b}, '*', [b]); }
+});
+function fviewClose(){ $('fview').classList.remove('on'); $('fvbody').innerHTML=''; FVIEW={rel:null, frame:null, buf:null}; }
+$('fvclose').addEventListener('click', fviewClose);
+$('fvdl').addEventListener('click', function(){ if(FVIEW.rel) fdownload(FVIEW.rel); });
+$('fview').addEventListener('click', function(e){ if(e.target===this) fviewClose(); });
+document.addEventListener('keydown', function(e){ if(e.key==='Escape' && $('fview').classList.contains('on')){ e.stopPropagation(); fviewClose(); } }, true);
 
 // ---- plain text editor: the whole file in a textarea; Save writes it back (refuses if it changed on disk)
 var FED={rel:null, mtime:0, orig:'', crlf:false};
