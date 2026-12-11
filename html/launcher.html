@@ -2452,13 +2452,21 @@ function watchScroll(p){
   log.addEventListener('touchmove', function(e){ if(ty!=null && e.touches[0].clientY>ty+4) unstick(); }, {passive:true});
   log.addEventListener('keydown', function(e){ if(/^(PageUp|ArrowUp|Home)$/.test(e.key)) unstick(); });
   log.addEventListener('mousedown', function(e){ if(e.target===log && e.offsetX>log.clientWidth) unstick(); });   // the scrollbar
+  var lastTop=log.scrollTop, touching=false;
+  log.addEventListener('touchstart', function(){ touching=true; }, {passive:true});
+  log.addEventListener('touchend', function(){ touching=false;                 // let go at the very end: follow again
+    if(log.scrollHeight-log.scrollTop-log.clientHeight<4) p.stick=true; }, {passive:true});
+  log.addEventListener('touchcancel', function(){ touching=false; }, {passive:true});
   log.addEventListener('scroll', function(){
+    var top=log.scrollTop, down=top>lastTop; lastTop=top;
     // our own scroll to the end: not the user's
-    if(p.progTop!=null && Math.abs(log.scrollTop-p.progTop)<2){ p.progTop=null; return; }
+    if(p.progTop!=null && Math.abs(top-p.progTop)<2){ p.progTop=null; return; }
     p.progTop=null;
     // only the user's own input unsticks (above): the browser also scrolls by itself when content
-    // changes (clamping, scroll anchoring), and that must not count
-    if(nearEnd(p)) p.stick=true;
+    // changes (clamping, scroll anchoring), and that must not count. Sticking again needs the view
+    // to move DOWN to the very end: "near the end" (80 px) re-stuck a reader who had just started
+    // scrolling up while a reply streamed in, and the next chunk yanked them back down.
+    if(down && !(touching && !p.stick) && log.scrollHeight-top-log.clientHeight<4) p.stick=true;
   }, {passive:true});
   if(window.ResizeObserver) new ResizeObserver(function(){ if(p.stick && !p.prepending) scrollEnd(p); }).observe(p.inner);
 }
