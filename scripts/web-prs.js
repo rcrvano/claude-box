@@ -12,10 +12,11 @@ const { execFile } = require('child_process');
 
 const PR_URL = /github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/;
 const FILE_CAP = 300;
-const VIEW_FIELDS = 'url,number,title,state,isDraft,author,baseRefName,headRefName,commits,labels,body,updatedAt,reviewDecision,reviews,reviewRequests,mergeStateStatus,statusCheckRollup';
+const VIEW_FIELDS = 'url,number,title,state,isDraft,author,baseRefName,headRefName,commits,labels,body,updatedAt,reviewDecision,reviews,reviewRequests,mergeStateStatus,statusCheckRollup,comments';
 const THREADS_Q = 'query($owner:String!,$name:String!,$num:Int!){repository(owner:$owner,name:$name){pullRequest(number:$num)'
   + '{reviewThreads(first:50){nodes{isResolved,isOutdated,path,line,comments(first:20){nodes{author{login},body,createdAt}}}}}}}';
 const BODY_MAX = 4000;
+const CONV_MAX = 100, CONV_BODY_MAX = 3000;   // the conversation: newest CONV_MAX entries
 
 const clip = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; };
 const msg = (er) => String((er && er.message) || er || 'gh failed');
@@ -129,6 +130,16 @@ function toView(p, v, th) {
     const by = (typeof rq === 'string' && rq) || rq.login || (rq.requestedReviewer && rq.requestedReviewer.login) || '';
     if (by && !rev.has(by)) rev.set(by, 'review');
   }
+  // the conversation tab of the PR: plain comments and reviews that carry a text, oldest first
+  const conv = [];
+  for (const c of v.comments || []) {
+    if (c && String(c.body || '').trim()) conv.push({ kind: 'comment', by: (c.author && c.author.login) || '', body: clip(c.body, CONV_BODY_MAX), at: c.createdAt || '' });
+  }
+  for (const r of v.reviews || []) {
+    if (r && String(r.body || '').trim()) conv.push({ kind: 'review', state: { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', COMMENTED: 'commented' }[r.state] || String(r.state || '').toLowerCase(),
+      by: (r.author && r.author.login) || '', body: clip(r.body, CONV_BODY_MAX), at: r.submittedAt || r.createdAt || '' });
+  }
+  conv.sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const gql = (th && th.gql && th.gql.data && th.gql.data.repository && th.gql.data.repository.pullRequest) || {};
   const threads = th && th.rest ? threadsFromRest(th.rest) : mapThreads(gql.reviewThreads);
   return {
@@ -143,6 +154,7 @@ function toView(p, v, th) {
     checks: mapChecks(v.statusCheckRollup),
     body: clip(v.body, BODY_MAX),
     threads,
+    conversation: conv.slice(-CONV_MAX),
     updatedAt: v.updatedAt || '',
   };
 }
@@ -207,6 +219,7 @@ function fetchFiles(e) {
 
 function filesInner(e, file) {
   if (!file) return { files: { list: e.files.list, truncated: e.files.truncated } };
+  if (file === '*') return { patches: e.files.patches || {} };      // every patch at once (Expand all)
   const hit = e.files.list.find((f) => f.path === file);
   if (!hit) return { file: { path: file, hasPatch: false } };
   return { file: { path: file, hasPatch: hit.hasPatch, patch: hit.hasPatch ? e.files.patches[hit.path] : undefined } };

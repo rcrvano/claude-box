@@ -373,3 +373,33 @@ test('threads fall back to REST review comments when GraphQL is not allowed', as
     assert.strictEqual(t0.comments[1].by, 'dev-anna');
   } finally { clean(); }
 });
+
+test('view: the conversation holds plain comments and reviews with a text, oldest first', async () => {
+  const prv = Object.assign({}, PRV, {
+    comments: [{ author: { login: 'lee' }, body: 'Looks good overall', createdAt: '2026-12-04T10:00:00Z' },
+      { author: { login: 'bot' }, body: '   ', createdAt: '2026-12-04T11:00:00Z' }],
+    reviews: [{ author: { login: 'max' }, state: 'CHANGES_REQUESTED', body: 'Please cover retries', submittedAt: '2026-12-03T09:00:00Z' },
+      { author: { login: 'kim' }, state: 'APPROVED', body: '', submittedAt: '2026-12-05T09:00:00Z' }],
+  });
+  const st = fakeRun({ prv });
+  const { prs, clean } = fresh(st);
+  try {
+    await prs.view(URL_).when;
+    const cv = prs.view(URL_).data.conversation;
+    assert.deepStrictEqual(cv.map((c) => [c.kind, c.by, c.state || '']), [['review', 'max', 'changes'], ['comment', 'lee', '']],
+      'empty bodies (a bare approval, a blank comment) are left out');
+    assert.strictEqual(cv[1].body, 'Looks good overall');
+  } finally { clean(); }
+});
+
+test("files: file='*' serves every patch at once from the cached list", async () => {
+  const st = fakeRun();
+  const { prs, clean } = fresh(st);
+  try {
+    await prs.files(URL_);
+    const all = await prs.files(URL_, '*');
+    assert.strictEqual(all.patches['src/payments/retry.ts'], '@@ -18,12 +18,31 @@');
+    assert.ok(!('assets/logo.png' in all.patches), 'no patch for a binary file');
+    assert.strictEqual(st.calls, 1, 'no extra gh call');
+  } finally { clean(); }
+});
