@@ -95,18 +95,24 @@
   #ipop .istat{margin-left:auto;color:var(--mute);font-size:10.5px;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:55%}
   #instadlg{position:fixed;inset:0;background:var(--backdrop);display:none;place-items:center;z-index:100}
   #instadlg.on{display:grid}
-  #instadlg .icdlg{display:block;width:420px;max-width:92vw;background:var(--panel);border-radius:14px;padding:18px 20px;box-shadow:0 18px 50px rgba(16,17,22,.3)}
-  #instadlg h3{margin:0 0 14px;font:600 16px var(--sans)}
-  #instadlg .f{margin-bottom:10px}
-  #instadlg .f label{display:block;font:600 11px var(--sans);color:var(--slate);margin-bottom:4px}
+  #instadlg .icdlg{display:block;width:440px;max-width:92vw;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;box-shadow:0 18px 50px rgba(16,17,22,.3)}
+  #instadlg .ihead{display:flex;align-items:center;justify-content:space-between}
+  #instadlg h3{margin:0;font:600 16px var(--sans)}
+  #instadlg .ix{border:0;background:none;color:var(--mute);font-size:20px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px} #instadlg .ix:hover{background:var(--hover);color:var(--ink)}
+  #instadlg .isub{margin:4px 0 14px;font:12.5px var(--sans);color:var(--slate)}
+  #instadlg .f{margin-bottom:12px}
+  #instadlg .f label{display:block;font:600 12px var(--sans);color:var(--slate);margin-bottom:5px} #instadlg .f label i{font-style:normal;font-weight:400;color:var(--mute);margin-left:4px}
   #instadlg .f input{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:13.5px var(--sans);color:var(--ink);background:var(--paper)}
   #instadlg .f input:focus{outline:none;border-color:var(--iris)}
   #instadlg .row2{display:flex;gap:10px}
   #instadlg .row2 .f{flex:1}
-  #instadlg .iverdict{display:flex;align-items:center;gap:8px;font:12.5px var(--sans);color:var(--slate);margin:4px 0 14px;min-height:20px}
-  #instadlg .ifoot{display:flex;gap:10px;align-items:center}
-  #instadlg .btn.danger{color:var(--bad)}
-  #instadlg .ifoot .del{margin-right:auto}
+  #instadlg .f input:disabled{color:var(--slate);background:var(--hover)}
+  #instadlg .iverdict{display:flex;align-items:center;gap:10px;font:12.5px var(--sans);color:var(--slate);margin:2px 0 16px;min-height:30px}
+  #instadlg .iverdict .ok{color:var(--ok)} #instadlg .iverdict .bad{color:var(--bad)}
+  #instadlg .btn.sm{padding:5px 11px;font-size:12.5px}
+  #instadlg .ifoot{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);margin:0 -20px;padding:14px 20px 0}
+  #instadlg .ifoot .sp{flex:1}
+  #instadlg .btn.danger{color:var(--bad);border-color:transparent;background:none} #instadlg .btn.danger:hover{background:var(--bad-bg)}
   .brand{display:inline-flex;align-items:center;gap:8px;font-family:var(--display);font-size:18px;font-weight:700;letter-spacing:-.025em;color:var(--ink)}
   .brand-mark{height:22px;width:22px;flex-shrink:0}
   .brand b{font-family:var(--mono);font-weight:600;color:var(--iris)}
@@ -1559,15 +1565,16 @@
   </div></div>
 
   <div id="instadlg" role="dialog" aria-modal="true" aria-label="Instance"><div class="icdlg">
-    <h3 id="instdlgttl">Add instance</h3>
-    <div class="f"><label>TITLE</label><input data-ia="t" placeholder="orders · main"></div>
-    <div class="f"><label>URL</label><input data-ia="u" placeholder="https://192.0.2.1:8440"></div>
+    <div class="ihead"><h3 id="instdlgttl">Add instance</h3><button class="ix" type="button" data-iact="cancel" aria-label="Close">×</button></div>
+    <p class="isub">Another claude-box to switch to from the ⇄ menu.</p>
+    <div class="f"><label>Title</label><input data-ia="t" placeholder="orders · main" spellcheck="false"></div>
+    <div class="f"><label>URL</label><input data-ia="u" placeholder="https://192.0.2.1:8440" spellcheck="false" inputmode="url"></div>
     <div class="row2">
-      <div class="f"><label>LOGIN</label><input data-ia="l" autocomplete="off" spellcheck="false"></div>
-      <div class="f"><label>PASSWORD</label><input data-ia="p" type="password" autocomplete="off"></div>
+      <div class="f"><label>Login <i>optional</i></label><input data-ia="l" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true"></div>
+      <div class="f"><label>Password <i>optional</i></label><input data-ia="p" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true"></div>
     </div>
-    <div class="iverdict"><button class="btn" type="button" data-iact="check">Check</button><span id="iverdict">— verifies the login:password against that box</span></div>
-    <div class="ifoot"><button class="btn danger del" type="button" data-iact="del">Delete</button><button class="btn" type="button" data-iact="cancel">Cancel</button><button class="btn pri" type="button" data-iact="save">Save</button></div>
+    <div class="iverdict"><button class="btn ghost sm" type="button" data-iact="check">Test connection</button><span id="iverdict"></span></div>
+    <div class="ifoot"><button class="btn ghost danger del" type="button" data-iact="del">Delete</button><span class="sp"></span><button class="btn ghost" type="button" data-iact="cancel">Cancel</button><button class="btn" type="button" data-iact="save">Save</button></div>
   </div></div>
 
 <main id="main">
@@ -5019,9 +5026,11 @@ function instDialog(i, manageCur){   // i=-1: add, else edit INSTS[i]; manageCur
   if(isCur) uf.disabled=true; else uf.disabled=false;   // the own origin is not a editable field
   $('instadlg').querySelector('[data-ia="l"]').value=x.l||'';
   $('instadlg').querySelector('[data-ia="p"]').value=x.p||'';
-  $('instadlg').querySelector('[data-iact="del"]').classList.toggle('hidden', isCur);
-  $('iverdict').textContent='— verifies the login:password against that box';
+  $('instadlg').querySelector('[data-iact="del"]').classList.toggle('hidden', isCur || i<0);
+  $('iverdict').textContent='';
+  setTimeout(function(){ var f=$('instadlg').querySelector(isCur?'[data-ia="t"]':(x.u?'[data-ia="t"]':'[data-ia="u"]')); if(f) f.focus(); }, 0);
 }
+function instVerdict(t, cls){ var v=$('iverdict'); v.textContent=t; v.className=cls||''; }
 function instManage(){   // the current box: a title, optional credentials for Check, no delete
   var e=instSelfEntry();
   instDialog(e?INSTS.indexOf(e):-1, true);
@@ -5029,7 +5038,8 @@ function instManage(){   // the current box: a title, optional credentials for C
 function instDlgClose(){ $('instadlg').classList.remove('on'); }
 function instCheck(){
   var q=function(n){ return $('instadlg').querySelector('[data-ia="'+n+'"]').value; };
-  var u=q('u').replace(/\/+$/,''), l=q('l'), p=q('p'), v=$('iverdict');
+  var u=q('u').replace(/\/+$/,''), l=q('l'), p=q('p');
+  var v={ set textContent(t){ instVerdict(t, /^✓|reachable/.test(t)?'ok':/^✗|first/.test(t)?'bad':''); } };
   if(!u){ v.textContent='Enter the URL first.'; return; }
   v.textContent='Checking…';
   fetch(u+'/auth/state', { headers:{ Authorization:'Basic '+btoa(unescape(encodeURIComponent(l+':'+p))) } })
@@ -5045,8 +5055,8 @@ function instDlgSave(){
   var i=+$('instadlg').dataset.edit, isCur=$('instadlg').dataset.cur==='1';
   var q=function(n){ return $('instadlg').querySelector('[data-ia="'+n+'"]').value; };
   var u=isCur?location.origin:q('u').trim();
-  if(!u){ $('iverdict').textContent='Enter the URL first.'; return; }
-  if(!isCur){ try{ var pu=new URL(u); if(pu.protocol!=='http:'&&pu.protocol!=='https:') throw new Error('scheme'); }catch(e){ $('iverdict').textContent='URL must start with http:// or https://'; return; } }
+  if(!u){ instVerdict('Enter the URL first.', 'bad'); return; }
+  if(!isCur){ try{ var pu=new URL(u); if(pu.protocol!=='http:'&&pu.protocol!=='https:') throw new Error('scheme'); }catch(e){ instVerdict('The URL must start with http:// or https://', 'bad'); return; } }
   var x={ t:q('t').trim()||u.replace(/^https?:\/\//,''), u:u, l:q('l'), p:q('p') };
   if(i>=0){ x.ok=INSTS[i]&&INSTS[i].ok; INSTS[i]=x; } else INSTS.push(x);
   instSave(); instRender(); instDlgClose();
@@ -5063,6 +5073,10 @@ $('instadlg').addEventListener('click', function(e){
   if(!a) return;
   var act=a.getAttribute('data-iact');
   if(act==='check') instCheck(); else if(act==='del') instDlgDel(); else if(act==='cancel') instDlgClose(); else if(act==='save') instDlgSave();
+});
+$('instadlg').addEventListener('keydown', function(e){
+  if(e.key==='Escape'){ e.preventDefault(); instDlgClose(); }
+  else if(e.key==='Enter' && e.target.matches('input')){ e.preventDefault(); instDlgSave(); }
 });
 function instExport(){
   navigator.clipboard.writeText(JSON.stringify({ instances: INSTS }, null, 1))
