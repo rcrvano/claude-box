@@ -32,6 +32,7 @@ Guidance for Claude Code (and other agents) working in this repository.
   `scripts/web-cdp-filter.js` — one session's DevTools view of the box browser: only its own window's tabs (web-browser.js serves it at `127.0.0.1:9334/s/<session>`).
   `scripts/web-brief.js` — the right panel's "Current task" card: a model-written title / status / `/resume` table from a digest of the whole transcript plus PR, git and Slack/Jira facts; every build is logged (`/brief/runs`).
   `scripts/web-ssh.js` — one ssh-agent for the box (socket in `/tmp`, in `SSH_AUTH_SOCK` for every session); the sidebar's "Unlock signing key" adds a passphrase-protected key once per start (`/ssh`).
+  `scripts/web-viewer.js` — the Files viewer's sandboxed pages for docx and spreadsheets (libraries from `html/vendor`, inlined; the launcher posts the file in), at `/viewer/`.
   `scripts/web-disk.js` — what the box's folders take on disk: a paced background walk (never `du`), cached in `~/.claude/box-disk.json`; the footer's Box disk bar and Settings > Storage (`/disk`).
   `scripts/web-context.js` — the session's context strip: PRs, Slack threads and Jira issues found in its transcript and task folder, with facts from gh and the Today snapshot (`/context`).
   `scripts/web-code.js` — the session's Code tab: code-server (only with `./claude-box --vscode`) on a private unix socket, proxied at `/code/`.

@@ -108,7 +108,10 @@ RUN node /opt/claude-web-src/build-index.js \
       /opt/claude-web-src/index.html /usr/local/share/claude-web/index.html \
  && node /opt/claude-web-src/build-launcher.js \
       /opt/claude-web-src/launcher.html /usr/local/share/claude-web/launcher.html \
- && cp /opt/claude-web-src/browser.html /usr/local/share/claude-web/browser.html
+ && cp /opt/claude-web-src/browser.html /usr/local/share/claude-web/browser.html \
+ && mkdir -p /usr/local/share/claude-web/vendor \
+ && cp /opt/claude-web-src/vendor/jszip.min.js /opt/claude-web-src/vendor/docx-preview.min.js \
+       /opt/claude-web-src/vendor/xlsx.full.min.js /usr/local/share/claude-web/vendor/
 
 # The web server (Node): entrypoint, sidecar, chat, session registry, metrics, search, preview.
 # VS Code in the browser (code-server) for the Code tab — only when built by `./claude-box --vscode`

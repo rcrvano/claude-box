@@ -14,6 +14,7 @@
 //   /tasks       -> task workspaces: GET list, POST /tasks/{open,archive,reopen,refresh,forget,add-repos,repo-add}
 //   /auth        -> web login: GET /auth/state, POST /auth/password {user, password, current} (web-auth.js)
 //   /ssh         -> the box's ssh-agent: GET /ssh/status, POST /ssh/unlock {passphrase} (web-ssh.js)
+//   /viewer      -> the Files viewer's sandboxed pages for office files: GET /viewer/docx, /viewer/sheet (web-viewer.js)
 //   /disk        -> the box's disk usage from the background walk: GET /disk (largest folders), POST /disk/scan (web-disk.js)
 //   /git         -> GitHub via gh: GET /git/status, GET /git/repos, POST /git/{login,login/cancel,logout,identity} (web-git.js)
 //   /models      -> model providers: GET list, POST {act: key|remove|default} (web-models.js); /model: the wizard's step
@@ -44,6 +45,7 @@ browser.setKeyResolver((k) => { try { const r = registry.list().find((x) => x.to
 const context = require('./web-context.js');
 const sshAgent = require('./web-ssh.js');
 const boxDisk = require('./web-disk.js');
+const viewer = require('./web-viewer.js');
 const guard = webGuard.makeGuard();
 
 // The address the listeners bind to inside the container. WEB_LISTEN_ADDR is set only by the
@@ -568,6 +570,7 @@ const handler = (req, res) => {
       webGit.repos(force).then((r) => json(res, 200, r), (e) => json(res, 502, { error: String(e.message || e) })); return;
     }
     if (path === '/git/status') { webGit.status().then((s) => json(res, 200, s), (e) => json(res, 500, { error: String(e.message || e) })); return; }
+    if (path.startsWith('/viewer/') && req.method === 'GET') { viewer.serve(res, path.slice(8)); return; }
     if (path === '/disk') { json(res, 200, boxDisk.breakdown()); return; }
     if (path === '/disk/scan' && req.method === 'POST') { json(res, 200, { started: boxDisk.scan() }); return; }
     if (path === '/ssh/status') { sshAgent.status().then((s) => json(res, 200, s), (e) => json(res, 500, { error: e.message })); return; }
