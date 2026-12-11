@@ -372,7 +372,23 @@
   #prv .pill.ok{background:var(--add);color:var(--addt)}
   #prv .pill.warn{background:var(--warn-bg);color:var(--needs)}
   #prv .pill.tint{background:var(--tint);color:var(--iris-d)}
-  #prv .pdesc{color:var(--body);font:13.5px/1.5 var(--sans);white-space:pre-wrap}
+  #prv .pdesc{color:var(--body);font:13.5px/1.5 var(--sans);overflow-wrap:anywhere}
+  #prv .ghmd p{margin:.45em 0} #prv .ghmd h1,#prv .ghmd h2,#prv .ghmd h3,#prv .ghmd h4{font-size:14px;font-weight:600;margin:.9em 0 .3em}
+  #prv .ghmd ul,#prv .ghmd ol{padding-left:1.4em;margin:.4em 0} #prv .ghmd li{margin:.15em 0}
+  #prv .ghmd blockquote{margin:.5em 0;padding-left:10px;border-left:3px solid var(--line);color:var(--slate)}
+  #prv .ghmd a{color:var(--iris)} #prv .ghmd hr{border:0;border-top:1px solid var(--line);margin:.8em 0}
+  #prv .ghmd table{border-collapse:collapse;margin:.5em 0;font-size:12.5px;display:block;overflow-x:auto}
+  #prv .ghmd th,#prv .ghmd td{border:1px solid var(--line);padding:4px 8px;text-align:left}
+  #prv .ghmd pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+  #prv .ghmd .codeblk .cbar{display:none}
+  #prv .ghmd .ghsum{font-weight:600;margin:.5em 0 .2em}
+  #prv .conv{border:1px solid var(--line);border-radius:9px;margin:0 0 10px;background:var(--panel)}
+  #prv .conv .ch{display:flex;gap:8px;align-items:baseline;padding:8px 12px 0;font:12.5px var(--sans);color:var(--mute)}
+  #prv .conv .ch b{color:var(--ink)} #prv .conv .cb{padding:2px 12px 8px;font:13px/1.5 var(--sans);color:var(--body)}
+  #prv .nocomm{color:var(--mute);font:12.5px var(--sans);margin:0 0 10px}
+  #prv .sec .fx{margin-left:auto;display:inline-flex;gap:4px}
+  #prv .sec .fx button{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:2px 8px;font:12px var(--sans);color:var(--slate);cursor:pointer}
+  #prv .sec .fx button:hover{color:var(--ink);background:var(--hover)}
   #prv .conflict{border:1px solid var(--bad);background:var(--bad-bg);color:var(--bad);border-radius:9px;padding:9px 12px;font:13px var(--sans);margin:0 0 12px}
   #prv .sec{font:600 13.5px var(--sans);color:var(--ink);margin:16px 0 8px;display:flex;gap:8px;align-items:center}
   #prv .thr{border:1px solid var(--line);border-radius:9px;margin:0 0 10px;overflow:hidden;background:var(--panel)}
@@ -4371,7 +4387,8 @@ function prFileBody(f){
 }
 function prFilesHtml(){
   var v=prViewedArr();
-  var head='<div class="sec">Files changed'+(prFiles?' <span class="pill">'+v.length+' of '+prFiles.list.length+' viewed</span>'.replace('0 of 0','0 of 0')+(prFiles.truncated?' <span class="pill warn">300+ files</span>':''):' <span class="pill">…</span>')+'</div>';
+  var head='<div class="sec">Files changed'+(prFiles?' <span class="pill">'+v.length+' of '+prFiles.list.length+' viewed</span>'+(prFiles.truncated?' <span class="pill warn">300+ files</span>':''):' <span class="pill">…</span>')+
+    (prFiles&&prFiles.list.length?'<span class="fx"><button type="button" data-act="fexpand">Expand all</button><button type="button" data-act="fcollapse">Collapse all</button></span>':'')+'</div>';
   if(!prFiles) return head+'<div class="prload">Loading files…</div>';
   var h=head;
   prFiles.list.forEach(function(f){
@@ -4384,6 +4401,32 @@ function prFilesHtml(){
   });
   return h;
 }
+// GitHub-flavoured bits md() does not know, turned into plain markdown first: HTML comments (PR
+// templates) go, <details>/<summary> become a bold line, <br> a line break, task boxes ☐/☑, and
+// any other tag is dropped (md() escapes everything, so a tag would show as text). Pictures stay
+// links: GitHub's attachments need a GitHub login and would not load here anyway.
+function ghMd(src){
+  var t=String(src||'').replace(/\r/g,'')
+    .replace(/<!--[\s\S]*?-->/g,'')
+    .replace(/<summary>([\s\S]*?)<\/summary>/gi, function(_,x){ return '\n**'+x.trim()+'**\n'; })
+    .replace(/<br\s*\/?>/gi,'\n')
+    .replace(/<img[^>]*\bsrc="([^"]+)"[^>]*>/gi, function(_,u){ return '[image]('+u+')'; })
+    .replace(/<\/?(details|div|p|span|sub|sup|b|i|em|strong|kbd|picture|source|a|h\d|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi,'')
+    .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, function(_,a,u){ return '['+(a||'image')+']('+u+')'; })
+    .replace(/^(\s*[-*+]\s+)\[ \]\s/gm,'$1☐ ').replace(/^(\s*[-*+]\s+)\[[xX]\]\s/gm,'$1☑ ')
+    .replace(/\n{3,}/g,'\n\n').trim();
+  return '<div class="ghmd">'+md(t)+'</div>';
+}
+function prWhen(at){ return at?' <span style="color:var(--mute);font-size:11.5px">'+esc(String(at).slice(0,10))+'</span>':''; }
+function prConversation(data){
+  var cv=data.conversation||[];
+  if(!cv.length) return '';
+  var RS={approved:'<span style="color:var(--ok)">✓ approved</span>', changes:'<span style="color:var(--bad)">✗ changes requested</span>', commented:'reviewed'};
+  return cv.map(function(c){
+    return '<div class="conv"><div class="ch"><b>'+esc(c.by)+'</b>'+(c.kind==='review'?(RS[c.state]||esc(c.state||'review')):'commented')+prWhen(c.at)+'</div>'+
+      '<div class="cb">'+ghMd(c.body)+'</div></div>';
+  }).join('');
+}
 function prThreads(data){
   var th=(data.threads||[]).slice().sort(function(a,b){ return (a.resolved?1:0)-(b.resolved?1:0); });
   if(!th.length) return '';
@@ -4392,7 +4435,7 @@ function prThreads(data){
     h+='<div class="thr'+(t.resolved?' res':'')+'"><div class="thrhead">'+(t.resolved?'<span class="tres">✔ Resolved</span>':'<span class="topen">Unresolved</span>')+
       '<span style="font-family:var(--mono);font-size:11.5px">'+esc(t.path)+(t.line?':'+t.line:'')+(t.outdated?' · outdated':'')+'</span>'+
       '<span style="margin-left:auto;color:var(--mute)">'+t.comments.length+'</span></div>';
-    t.comments.forEach(function(c){ h+='<div class="thrc"><b>'+esc(c.by)+'</b> '+esc(c.body)+(c.at?' <span style="color:var(--mute);font-size:11.5px">'+esc(String(c.at).slice(0,10))+'</span>':'')+'</div>'; });
+    t.comments.forEach(function(c){ h+='<div class="thrc"><b>'+esc(c.by)+'</b>'+prWhen(c.at)+ghMd(c.body)+'</div>'; });
     h+='</div>';
   });
   return h;
@@ -4404,14 +4447,17 @@ function prCard(data){
   h+='<div class="pcbody">';
   if(data.mergeable==='CONFLICTING') h+='<div class="conflict">⛔ This branch has conflicts that must be resolved with '+esc(data.base)+'.</div>';
   h+='<div class="pills">'+prChecksPill(data.checks)+
-    (unres?'<span class="pill warn">💬 '+unres+' unresolved</span>':'<span class="pill">💬 '+(data.threads||[]).length+' comment'+((data.threads||[]).length===1?'':'s')+'</span>')+
+    (function(){ var nc=(data.conversation||[]).length, nt=(data.threads||[]).length;
+      return '<span class="pill" title="Comments in the conversation · code review threads">💬 '+nc+' comment'+(nc===1?'':'s')+' · '+nt+' thread'+(nt===1?'':'s')+'</span>'+
+        (unres?'<span class="pill warn">'+unres+' unresolved</span>':''); })()+
     (data.mergeable==='CONFLICTING'?'<span class="pill bad">⛔ conflict</span>':'')+
     (data.reviewers||[]).map(function(rv){ return '<span class="pill">'+(rv.state==='approved'?'<span style="color:var(--ok)">✓</span> ':rv.state==='changes'?'<span style="color:var(--bad)">✗</span> ':'⏳ ')+esc(rv.login)+'</span>'; }).join('')+
     '</div>';
-  if(data.body) h+='<div class="pdesc">'+esc(data.body)+'</div>';
+  h+='<div class="pdesc">'+(String(data.body||'').trim()?ghMd(data.body):'<span style="color:var(--mute)">No description.</span>')+'</div>';
   h+='</div></div>';
-  var th=prThreads(data);
-  if(th) h+='<div class="sec">Discussion</div>'+th;
+  var cv=prConversation(data), th=prThreads(data);
+  h+='<div class="sec">Conversation <span class="pill">'+(data.conversation||[]).length+'</span></div>'+(cv||'<div class="nocomm">No comments in the conversation.</div>');
+  h+='<div class="sec">Code review threads <span class="pill">'+(data.threads||[]).length+'</span></div>'+(th||'<div class="nocomm">No comments on the code.</div>');
   h+=prFilesHtml();
   h+='<div class="pfoot"><button class="btn" data-act="refresh">⟳ Refresh</button><button class="btn" data-act="gh">Open on GitHub ↗</button><button class="btn" data-act="allviewed">Mark all viewed</button></div>';
   if(prErr) h='<div class="conflict" style="border-color:var(--line);background:var(--hover);color:var(--slate)">'+esc(prErr)+'</div>'+h;
@@ -4445,11 +4491,25 @@ function prFile(path){
     })
     .catch(function(){ prPatch[path]={s:'err'}; prRender(PANES[ACTIVE]); });
 }
+// every patch in one request (the server has them all from one gh call): Expand all and the first open
+function prAllPatches(){
+  var want=((prFiles&&prFiles.list)||[]).filter(function(f){ return f.hasPatch && !prPatch[f.path]; });
+  if(!want.length) return;
+  want.forEach(function(f){ prPatch[f.path]={s:'load'}; });
+  var sel=prSel;
+  fetch('/pr/view/files?url='+encodeURIComponent(sel)+'&file=*')
+    .then(function(r){ return r.json(); })
+    .then(function(o){ if(sel!==prSel) return; var ps=(o&&o.patches)||{};
+      want.forEach(function(f){ prPatch[f.path]=typeof ps[f.path]==='string'?{s:'ok',patch:ps[f.path]}:{s:'err'}; }); prRender(PANES[ACTIVE]); })
+    .catch(function(){ if(sel!==prSel) return; want.forEach(function(f){ prPatch[f.path]={s:'err'}; }); prRender(PANES[ACTIVE]); });
+}
 function prLoadFiles(){
   prFiles=null; prPatch={};
   fetch('/pr/view/files?url='+encodeURIComponent(prSel))
     .then(function(r){ return r.json(); })
-    .then(function(o){ prFiles=(o&&o.files)||{list:[],truncated:false}; prRender(PANES[ACTIVE]); })
+    .then(function(o){ prFiles=(o&&o.files)||{list:[],truncated:false};
+      prFiles.list.forEach(function(f){ prFilesOpen[f.path]=true; });          // every file opens expanded
+      prAllPatches(); prRender(PANES[ACTIVE]); })
     .catch(function(){ prFiles={list:[],truncated:false}; prRender(PANES[ACTIVE]); });
 }
 function prOpen(url, refresh, tries){
@@ -4485,6 +4545,8 @@ $('prv').addEventListener('click', function(e){
     var a=act.getAttribute('data-act');
     if(a==='refresh') prOpen(prSel, true);
     else if(a==='gh') window.open(prSel,'_blank','noopener');
+    else if(a==='fexpand'){ ((prFiles&&prFiles.list)||[]).forEach(function(f){ prFilesOpen[f.path]=true; }); prAllPatches(); prRender(PANES[ACTIVE]); }
+    else if(a==='fcollapse'){ prFilesOpen={}; prRender(PANES[ACTIVE]); }
     else if(a==='allviewed'){ prSaveViewed(((prFiles&&prFiles.list)||[]).map(function(f){ return f.path; })); prRender(PANES[ACTIVE]); }
   }
 });
