@@ -100,6 +100,13 @@ RUN echo "browser layer: ${BROWSER_REFRESH:-no refresh}" >/dev/null; if [ "$BROW
          | tar -xz -C /opt/novnc --strip-components=1 "noVNC-${NOVNC_VERSION}/core" "noVNC-${NOVNC_VERSION}/vendor"; \
     fi
 
+# adb for the Android panel and the sessions — only when built by `./claude-box --android` (ANDROID=1).
+# It is a client only: the emulator and the adb server run on the host (scripts/android-host.sh).
+ARG ANDROID=0
+RUN if [ "$ANDROID" = 1 ]; then \
+      apt-get update && apt-get install -y --no-install-recommends adb && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # Custom ttyd frontend (--index): sound on bell, hidden scroll, deep-link.
 # xterm is vendored locally (html/vendor) and inlined into a self-contained index.html
 # (ttyd serves a SINGLE file; we don't use a CDN — the terminal has shell access).
@@ -108,7 +115,7 @@ RUN node /opt/claude-web-src/build-index.js \
       /opt/claude-web-src/index.html /usr/local/share/claude-web/index.html \
  && node /opt/claude-web-src/build-launcher.js \
       /opt/claude-web-src/launcher.html /usr/local/share/claude-web/launcher.html \
- && cp /opt/claude-web-src/browser.html /usr/local/share/claude-web/browser.html \
+ && cp /opt/claude-web-src/browser.html /opt/claude-web-src/device.html /usr/local/share/claude-web/ \
  && mkdir -p /usr/local/share/claude-web/vendor \
  && cp /opt/claude-web-src/vendor/jszip.min.js /opt/claude-web-src/vendor/docx-preview.min.js \
        /opt/claude-web-src/vendor/xlsx.full.min.js /usr/local/share/claude-web/vendor/

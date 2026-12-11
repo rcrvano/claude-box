@@ -14,6 +14,7 @@
 //   /tasks       -> task workspaces: GET list, POST /tasks/{open,archive,reopen,refresh,forget,add-repos,repo-add}
 //   /auth        -> web login: GET /auth/state, POST /auth/password {user, password, current} (web-auth.js)
 //   /ssh         -> the box's ssh-agent: GET /ssh/status, POST /ssh/unlock {passphrase} (web-ssh.js)
+//   /device      -> the Android panel (web-device.js, only with ./claude-box --android): page, status, screen, input
 //   /vault       -> the owner's keys (web-vault.js): GET /vault, POST /vault/{setup,unlock,lock,put,reveal,remove,decide,revoke}, GET /vault/log;
 //                   sessions: POST /chat/api/vault/{catalog,request} (the API token's door; never a value back)
 //   /viewer      -> the Files viewer's sandboxed pages for office files: GET /viewer/docx, /viewer/sheet (web-viewer.js)
@@ -49,6 +50,7 @@ const sshAgent = require('./web-ssh.js');
 const boxDisk = require('./web-disk.js');
 const viewer = require('./web-viewer.js');
 const vault = require('./web-vault.js');
+const device = require('./web-device.js');
 vault.init({ title: (s) => { const r = registry.get(s) || registry.list().find((x) => x.name === s); return (r && (r.title || r.name)) || s; } });
 const guard = webGuard.makeGuard();
 
@@ -290,6 +292,7 @@ const handler = (req, res) => {
       json(res, 200, { items });
       return;
     }
+    if (path === '/device' || path.startsWith('/device/')) { device.route(path, req, res); return; }   // the Android panel (web-device.js)
     if (path === '/pr/view' || path === '/pr/view/files') {   // the PR tab (web-prs.js)
       if (!prs) { json(res, 503, { enabled: false, error: 'prs module not loaded' }); return; }
       prs.route(path, req, res); return;
@@ -603,7 +606,7 @@ const handler = (req, res) => {
     }
     if (path === '/chat/info') {
       if (!chat) { json(res, 200, { enabled: false, error: 'chat module not loaded' }); return; }
-      chat.info().then((i) => json(res, 200, Object.assign({}, i, { code: code.enabled(), browser: browser.enabled() })), () => json(res, 200, { enabled: false, code: code.enabled(), browser: browser.enabled() }));
+      chat.info().then((i) => json(res, 200, Object.assign({}, i, { code: code.enabled(), browser: browser.enabled(), android: device.enabled() })), () => json(res, 200, { enabled: false, code: code.enabled(), browser: browser.enabled(), android: device.enabled() }));
       return;
     }
     if (path === '/dirs') { json(res, 200, chat ? chat.dirs() : []); return; }

@@ -1,0 +1,7 @@
+# With --android on bridge+ports (a Mac): Metro, the Expo / React Native dev server, is published on
+# the host's 127.0.0.1:8081, so the emulator reaches it (`adb reverse tcp:8081 tcp:8081`, or
+# 10.0.2.2:8081 from inside the emulator). Loopback only: the LAN does not see it.
+services:
+  web:
+    ports:
+      - "127.0.0.1:8081:8081"

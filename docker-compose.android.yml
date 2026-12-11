@@ -1,0 +1,17 @@
+# Overlay for `./claude-box --android` (per start, not remembered): adb in the image, the Android panel
+# in the UI (scripts/web-device.js), and every process of the box pointed at the HOST's adb server,
+# where scripts/android-host.sh keeps the emulator (or a USB phone) connected. ANDROID_ADB_HOST is
+# set by ./claude-box: host.docker.internal with bridge+ports (a Mac), 127.0.0.1 with the host network
+# (Linux, WSL2). On a Mac that name reaches the host's 127.0.0.1, so nothing listens on the LAN.
+services:
+  web:
+    build:
+      args:
+        ANDROID: "1"
+    environment:
+      - WEB_ANDROID=1
+      - ANDROID_ADB_HOST=${ANDROID_ADB_HOST:-127.0.0.1}
+      - ANDROID_ADB_PORT=5037
+      - ADB_SERVER_SOCKET=tcp:${ANDROID_ADB_HOST:-127.0.0.1}:5037
+      - ANDROID_ADB_SERVER_ADDRESS=${ANDROID_ADB_HOST:-127.0.0.1}
+      - ANDROID_ADB_SERVER_PORT=5037

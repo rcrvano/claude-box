@@ -1,0 +1,166 @@
+'use strict';
+// The Android device panel (only with ./claude-box --android): the emulator runs on the HOST (Mac or
+// Linux, see scripts/android-host.sh) and its adb server listens on the host's 127.0.0.1:5037. The box
+// reaches it at ANDROID_ADB_HOST (host.docker.internal on a Mac, 127.0.0.1 with the host network on
+// Linux), the same server the sessions' own `adb` uses (ADB_SERVER_SOCKET).
+//
+// This module speaks the adb host protocol itself (no adb binary, so no client/server version dance):
+//   GET  /device/            the panel (html/device.html): the screen, taps, swipes, keys
+//   GET  /device/status      -> {enabled, host, devices:[{serial,state,model}], error?}
+//   GET  /device/screen?serial=S[&download=1]   a PNG of the screen (screencap), cached for a moment
+//   POST /device/input {serial, type: tap|swipe|text|key, ...}
+// The panel is the owner's (browser login): the sessions drive the device with adb directly.
+const net = require('net');
+const fs = require('fs');
+
+const ENABLED = process.env.WEB_ANDROID === '1';
+const HOST = process.env.ANDROID_ADB_HOST || '127.0.0.1';
+const PORT = parseInt(process.env.ANDROID_ADB_PORT || '5037', 10);
+const PAGE = process.env.CB_DEVICE_PAGE || '/usr/local/share/claude-web/device.html';
+const SCREEN_TTL = 200;        // ms: several viewers share one screencap
+const SERIAL_RE = /^[\w.:\-]{1,64}$/;
+const KEYS = new Set(['BACK', 'HOME', 'APP_SWITCH', 'ENTER', 'DEL', 'FORWARD_DEL', 'TAB', 'ESCAPE', 'MENU', 'POWER',
+  'VOLUME_UP', 'VOLUME_DOWN', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'MOVE_HOME', 'MOVE_END', 'SPACE']);
+
+const hex4 = (s) => Buffer.byteLength(s).toString(16).padStart(4, '0');
+
+// One adb request: optionally switch the connection to a device, then run a service and read its
+// whole answer. host:* services answer with a 4-hex length; device services stream until EOF.
+function call(service, serial, opts) {
+  opts = opts || {};
+  return new Promise((resolve, reject) => {
+    const s = net.connect({ host: opts.host || HOST, port: opts.port || PORT });
+    let buf = Buffer.alloc(0), stage = serial ? 'transport' : 'service', done = false;
+    const chunks = [];
+    const finish = (err, val) => { if (done) return; done = true; clearTimeout(timer); s.destroy(); if (err) reject(err); else resolve(val); };
+    const timer = setTimeout(() => finish(new Error('adb: no answer in ' + Math.round((opts.timeout || 15000) / 1000) + 's')), opts.timeout || 15000);
+    const send = (x) => s.write(hex4(x) + x);
+    s.on('connect', () => send(serial ? 'host:transport:' + serial : service));
+    s.on('data', (d) => {
+      if (stage === 'body') { chunks.push(d); return; }
+      buf = Buffer.concat([buf, d]);
+      while (stage !== 'body' && buf.length >= 4) {
+        const st = buf.slice(0, 4).toString();
+        if (st === 'FAIL') {
+          if (buf.length < 8) return;
+          const n = parseInt(buf.slice(4, 8).toString(), 16);
+          if (buf.length < 8 + n) return;
+          finish(new Error('adb: ' + buf.slice(8, 8 + n).toString())); return;
+        }
+        if (st !== 'OKAY') { finish(new Error('adb: unexpected answer')); return; }
+        buf = buf.slice(4);
+        if (stage === 'transport') { stage = 'service'; send(service); continue; }
+        stage = 'body';
+        if (buf.length) chunks.push(buf);
+        buf = Buffer.alloc(0);
+      }
+    });
+    s.on('end', () => {
+      if (stage !== 'body') { finish(new Error('adb: the connection closed')); return; }
+      let out = Buffer.concat(chunks);
+      if (opts.lengthPrefixed) { const n = parseInt(out.slice(0, 4).toString(), 16) || 0; out = out.slice(4, 4 + n); }
+      finish(null, out);
+    });
+    s.on('error', (e) => finish(new Error(e.code === 'ECONNREFUSED'
+      ? 'no adb server at ' + (opts.host || HOST) + ':' + (opts.port || PORT) + ' (on the host: ./claude-box --android)' : 'adb: ' + e.message)));
+  });
+}
+
+function parseDevices(text) {
+  return String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [serial, state, ...rest] = l.split(/\s+/);
+    const kv = {};
+    for (const x of rest) { const i = x.indexOf(':'); if (i > 0) kv[x.slice(0, i)] = x.slice(i + 1); }
+    return { serial, state, model: (kv.model || '').replace(/_/g, ' '), emulator: /^emulator-/.test(serial) };
+  });
+}
+
+function devices(opts) { return call('host:devices-l', null, Object.assign({ lengthPrefixed: true, timeout: 5000 }, opts)).then((b) => parseDevices(b.toString())); }
+
+function status() {
+  if (!ENABLED) return Promise.resolve({ enabled: false });
+  return devices().then((d) => ({ enabled: true, host: HOST + ':' + PORT, devices: d }),
+    (e) => ({ enabled: true, host: HOST + ':' + PORT, devices: [], error: e.message }));
+}
+
+// the size of a PNG, from its IHDR
+function pngSize(b) {
+  if (!b || b.length < 24 || b.readUInt32BE(12) !== 0x49484452) return null;
+  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+}
+
+const shots = new Map();       // serial -> {at, png, busy}
+function screen(serial) {
+  if (!SERIAL_RE.test(serial || '')) return Promise.reject(new Error('bad serial'));
+  const c = shots.get(serial) || {};
+  if (c.png && Date.now() - c.at < SCREEN_TTL) return Promise.resolve(c.png);
+  if (c.busy) return c.busy;
+  c.busy = call('exec:screencap -p', serial, { timeout: 10000 }).then((png) => {
+    if (!pngSize(png)) throw new Error('no picture from the device (is it booted?)');
+    shots.set(serial, { at: Date.now(), png });
+    return png;
+  }).finally(() => { const x = shots.get(serial); if (x) delete x.busy; });
+  shots.set(serial, c);
+  return c.busy;
+}
+
+// what `input` gets: integers, a quoted text, a known key
+const int = (v) => Math.max(0, Math.min(100000, Math.round(Number(v) || 0)));
+function inputCmd(o) {
+  o = o || {};
+  if (o.type === 'tap') return `input tap ${int(o.x)} ${int(o.y)}`;
+  if (o.type === 'swipe') return `input swipe ${int(o.x1)} ${int(o.y1)} ${int(o.x2)} ${int(o.y2)} ${Math.max(10, Math.min(5000, int(o.ms) || 300))}`;
+  if (o.type === 'text') {
+    const t = String(o.text || '').replace(/[^\x20-\x7e]/g, '').slice(0, 500);
+    if (!t) return null;
+    return "input text '" + t.replace(/ /g, '%s').replace(/'/g, "'\\''") + "'";
+  }
+  if (o.type === 'key') { const k = String(o.key || '').toUpperCase(); return KEYS.has(k) ? 'input keyevent KEYCODE_' + k : null; }
+  return null;
+}
+function input(o) {
+  if (!SERIAL_RE.test((o && o.serial) || '')) return Promise.reject(new Error('bad serial'));
+  const cmd = inputCmd(o);
+  if (!cmd) return Promise.reject(new Error('unknown input'));
+  shots.delete(o.serial);
+  return call('shell:' + cmd, o.serial, { timeout: 10000 }).then(() => ({ ok: true }));
+}
+
+const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+
+// -> true when the path is ours
+function route(path, req, res) {
+  if (path !== '/device' && !path.startsWith('/device/')) return false;
+  if (path === '/device' ) { res.writeHead(302, { location: 'device/' }); res.end(); return true; }
+  if (path === '/device/') {
+    fs.readFile(PAGE, (e, b) => {
+      if (e) { res.writeHead(404); res.end('device page missing'); return; }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(b);
+    });
+    return true;
+  }
+  if (path === '/device/status') { status().then((s) => json(res, 200, s)); return true; }
+  if (!ENABLED) { json(res, 404, { error: 'Android is off: start the box with ./claude-box --android' }); return true; }
+  const q = new URL(req.url, 'http://x').searchParams;
+  if (path === '/device/screen') {
+    screen(q.get('serial')).then((png) => {
+      const h = { 'content-type': 'image/png', 'cache-control': 'no-store' };
+      if (q.get('download')) h['content-disposition'] = 'attachment; filename="screen-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png"';
+      res.writeHead(200, h); res.end(png);
+    }, (e) => json(res, 502, { error: e.message }));
+    return true;
+  }
+  if (path === '/device/input' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 8192) req.destroy(); });
+    req.on('end', () => {
+      let o; try { o = JSON.parse(body || '{}'); } catch (_) { json(res, 400, { error: 'bad request' }); return; }
+      input(o).then((r) => json(res, 200, r), (e) => json(res, 400, { error: e.message }));
+    });
+    return true;
+  }
+  json(res, 404, { error: 'not found' });
+  return true;
+}
+
+module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, enabled: () => ENABLED };
