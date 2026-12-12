@@ -109,3 +109,157 @@ test('iOS: simulators come from the Mac helper with the box token; screens and t
     await assert.rejects(d2.input({ serial: sim.serial, type: 'exec' }), /unknown input/);
   } finally { helper.close(); fs.rmSync(tmp, { recursive: true, force: true }); delete process.env.WEB_IOS; }
 });
+
+// ---------- scrcpy: adb sync push, launch command, localabstract attach (a fake adbd) ----------
+
+// A minimal adbd: per connection [4-hex][cmd] -> handler.command(cmd) -> OKAY, then the wire goes
+// raw (sync frames, shell output, localabstract streams) — exactly what adbd does after the service
+// is accepted. The handler decides per command; everything raw lands in handler.raw(conn, buf).
+function fakeAdb(handler) {
+  return new Promise((res) => {
+    const srv = net.createServer((c) => {
+      let buf = Buffer.alloc(0), stage = 'cmd';
+      c.on('error', () => {});
+      c.on('data', (d) => {
+        buf = Buffer.concat([buf, d]);
+        while (true) {
+          if (stage === 'cmd') {
+            if (buf.length < 4) return;
+            const n = parseInt(buf.slice(0, 4).toString(), 16);
+            if (buf.length < 4 + n) return;
+            const cmd = buf.slice(4, 4 + n).toString();
+            buf = buf.slice(4 + n);
+            const verdict = handler.command(cmd, c) || {};
+            if (verdict.fail) { c.write('FAIL' + verdict.fail.length.toString(16).padStart(4, '0') + verdict.fail); c.end(); return; }
+            c.write('OKAY');
+            if (verdict.raw) { stage = 'raw'; const b = buf; buf = Buffer.alloc(0); if (handler.raw) handler.raw(c, b); }
+          } else {
+            if (!buf.length) return;
+            const b = buf; buf = Buffer.alloc(0);
+            handler.raw(c, b);
+          }
+        }
+      });
+    });
+    srv.listen(0, '127.0.0.1', () => res({ srv, port: srv.address().port }));
+  });
+}
+const SYNC = (id, payload) => {
+  const len = Buffer.alloc(4); len.writeUInt32LE(payload.length, 0);
+  return Buffer.concat([Buffer.from(id, 'ascii'), len, payload]);
+};
+
+test('adbPushBuf: SEND/DATA/DONE frames carry path, mode and the whole file', async (t) => {
+  const { adbPushBuf } = require('../scripts/web-device.js');
+  const pushed = { data: [], path: '', mode: '' };
+  let finishPush = null;
+  const { port, srv } = await fakeAdb({
+    command(cmd) {
+      if (cmd === 'host:transport:t1') return {};
+      if (cmd === 'sync:') return { raw: true };
+      return { raw: true };
+    },
+    raw(conn, buf) {
+      while (buf.length >= 4) {
+        const id = buf.slice(0, 4).toString('ascii');
+        if (id === 'DONE') { conn.write('OKAY'); if (finishPush) finishPush(); return; }
+        const n = buf.readUInt32LE(4);
+        if (buf.length < 8 + n) return;
+        const payload = buf.slice(8, 8 + n);
+        buf = buf.slice(8 + n);
+        if (id === 'SEND') {
+          const pm = payload.toString().split(',');
+          pushed.path = pm[0]; pushed.mode = pm[1];
+        } else if (id === 'DATA') pushed.data.push(payload);
+      }
+    },
+  });
+  t.after(() => srv.close());
+  const body = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
+  const r = await adbPushBuf('t1', body, '/data/local/tmp/scrcpy-server', { mode: 0o100600, port });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(pushed.path, '/data/local/tmp/scrcpy-server');
+  assert.strictEqual(pushed.mode, String(0o100600));
+  assert.strictEqual(Buffer.concat(pushed.data).equals(body), true, 'the bytes arrive intact, in order');
+});
+
+test('scrcpyStart: pushes the vendored jar, launches app_process with the 5.1 argv contract', async (t) => {
+  const dev = require('../scripts/web-device.js');
+  const jar = require('fs').readFileSync(dev.SCRCPY.jar);
+  let pushDone = () => {};
+  const pushed = new Promise((r) => { pushDone = r; });
+  let shellCmd = '';
+  let sync = null;                                   // per-connection sync-frame parser state
+  const { port, srv } = await fakeAdb({
+    command(cmd, c) {
+      if (cmd === 'host:transport:t1') return {};
+      if (cmd === 'sync:') { sync = { buf: Buffer.alloc(0), data: [], path: '', mode: '' }; return { raw: true }; }
+      if (/^shell:CLASSPATH=/.test(cmd)) { shellCmd = cmd.slice(6); return { raw: true }; }
+      return { raw: true };
+    },
+    raw(conn, buf) {
+      if (!sync) return;                             // the shell connection: log lines, ignored here
+      sync.buf = Buffer.concat([sync.buf, buf]);
+      while (sync.buf.length >= 8) {
+        const id = sync.buf.slice(0, 4).toString('ascii');
+        const n = sync.buf.readUInt32LE(4);
+        if (sync.buf.length < 8 + n) return;
+        const payload = sync.buf.slice(8, 8 + n);
+        sync.buf = sync.buf.slice(8 + n);
+        if (id === 'SEND') { const pm = payload.toString().split(','); sync.path = pm[0]; sync.mode = pm[1]; }
+        else if (id === 'DATA') sync.data.push(payload);
+        else if (id === 'DONE') { conn.write('OKAY'); pushDone(); }
+      }
+    },
+  });
+  t.after(() => { console.error('[after7] begin'); if (st && st.shell) st.shell.socket.destroy(); srv.closeAllConnections && srv.closeAllConnections(); srv.close(); console.error('[after7] end'); });
+  const st = await dev.scrcpyStart('t1', {}, { port });
+  await pushed;
+  assert.strictEqual(sync.path, '/data/local/tmp/scrcpy-server');
+  assert.strictEqual(sync.mode, String(0o100600));
+  assert.strictEqual(Buffer.concat(sync.data).equals(jar), true, 'the whole jar arrives intact');
+  assert.strictEqual(st.scid, /^[0-9a-f]{8}$/.test(st.scid) ? st.scid : '', 'an 8-hex scid');
+  assert.match(shellCmd, /app_process \/ com\.genymobile\.scrcpy\.Server 5\.1 /, 'the vendored server version');
+  assert.match(shellCmd, new RegExp('scid=' + st.scid), 'the scid ties the sockets to this run');
+  assert.match(shellCmd, /tunnel_forward=true send_dummy_byte=true/, 'the server listens and greets each socket');
+  assert.match(shellCmd, /video=true audio=false control=true/, 'video and control, no audio in v1');
+  assert.match(shellCmd, /max_size=800 max_fps=30 video_bit_rate=8000000/, 'defaults from the design');
+  assert.ok(jar.length > 700000, 'the whole jar was pushed');
+});
+
+test('scrcpyAttach: retries while the server is not listening, consumes the dummy byte', async (t) => {
+  const dev = require('../scripts/web-device.js');
+  let attempts = 0, failedOnce = false, release = null;
+  const ready = new Promise((r) => { release = r; });
+  const { port, srv } = await fakeAdb({
+    command(cmd) {
+      if (cmd === 'host:transport:t1') return {};
+      if (/^localabstract:scrcpy_/.test(cmd)) {
+        attempts++;
+        if (!failedOnce) { failedOnce = true; return { fail: 'cannot connect to localabstract:scrcpy_x' }; }  // not listening yet
+        release();
+        return { raw: true };                          // the server is listening now
+      }
+      return { raw: true };
+    },
+    raw(c) {
+      if (attempts === 2) c.write(Buffer.concat([Buffer.from([0x00]), Buffer.from('META-64-BYTES-OF-DEVICE-NAME')]));
+    },
+  });
+  t.after(() => srv.close());
+  const p = dev.scrcpyAttach('t1', 'scrcpy_x', { port });   // the retry drives ready
+  await ready;
+  const att = await p;
+  // the dummy byte and the stream may arrive in any chunking: collect what the caller sees
+  const seen = await new Promise((r) => {
+    const acc = [att.first];
+    const done = () => { att.socket.removeListener('adbdata', h); r(Buffer.concat(acc)); };
+    const h = (d) => { acc.push(d); if (Buffer.concat(acc).length >= 1 + 28) done(); };
+    att.socket.on('adbdata', h);
+    setTimeout(done, 400);
+  });
+  assert.strictEqual(attempts, 2, 'one FAIL, then the retry succeeds');
+  assert.strictEqual(seen[0], 0x00, 'the dummy byte is handed to the caller');
+  assert.ok(seen.slice(1).toString().startsWith('META'), 'the first bytes are the rest of the stream');
+  att.socket.destroy();                                   // let the runner exit
+});

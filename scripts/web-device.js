@@ -20,6 +20,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 
 const ENABLED = process.env.WEB_ANDROID === '1';
 const IOS_ON = process.env.WEB_IOS === '1';
@@ -185,6 +186,110 @@ function input(o) {
   return call('shell:' + cmd, o.serial, { timeout: 10000 }).then(() => ({ ok: true }));
 }
 
+// ---- persistent device connections and the scrcpy stream (see docs/…device-stream-design) ----
+// Unlike call(), adbRaw resolves once the service is OKAY and keeps the socket alive both ways:
+// bytes after the handshake arrive as 'adbdata' events, the pre-OKAY remainder comes back as .first.
+function adbRaw(serial, service, opts) {
+  opts = opts || {};
+  return new Promise((resolve, reject) => {
+    const s = net.connect({ host: opts.host || HOST, port: opts.port || PORT });
+    let buf = Buffer.alloc(0), stage = serial ? 'transport' : 'service', live = false;
+    const fail = (e) => { if (live) return; clearTimeout(t); s.destroy(); reject(new Error(e)); };
+    const t = setTimeout(() => fail('adb: no answer in ' + Math.round((opts.timeout || 15000) / 1000) + 's'), opts.timeout || 15000);
+    const send = (x) => s.write(hex4(x) + x);
+    s.on('connect', () => send(serial ? 'host:transport:' + serial : service));
+    s.on('data', (d) => {
+      if (live) { s.emit('adbdata', d); return; }
+      buf = Buffer.concat([buf, d]);
+      while (buf.length >= 4 && !live) {
+        const st = buf.slice(0, 4).toString();
+        if (st === 'FAIL') {
+          if (buf.length < 8) return;
+          const n = parseInt(buf.slice(4, 8).toString(), 16);
+          if (buf.length < 8 + n) return;
+          fail('adb: ' + buf.slice(8, 8 + n).toString()); return;
+        }
+        if (st !== 'OKAY') { fail('adb: unexpected answer'); return; }
+        buf = buf.slice(4);
+        if (stage === 'transport') { stage = 'service'; send(service); continue; }
+        live = true; clearTimeout(t);
+        resolve({ socket: s, first: buf });
+        return;
+      }
+    });
+    s.on('error', (e) => fail(e.code === 'ECONNREFUSED'
+      ? 'no adb server at ' + (opts.host || HOST) + ':' + (opts.port || PORT) + ' (on the host: ./claude-box --android)' : 'adb: ' + e.message));
+  });
+}
+
+// adb sync v1 (the ASCII ids every adbd speaks): upload an in-memory buffer to the device.
+function syncFrame(id, data) {
+  const len = Buffer.alloc(4); len.writeUInt32LE(data.length, 0);
+  return Buffer.concat([Buffer.from(id, 'ascii'), len, data]);
+}
+function adbPushBuf(serial, data, remotePath, opts) {
+  opts = opts || {};
+  if (!SERIAL_RE.test(serial)) return Promise.reject(new Error('bad serial'));
+  if (data.length > 64 << 20) return Promise.reject(new Error('adb push: file too large'));
+  return adbRaw(serial, 'sync:', opts).then((c) => new Promise((resolve, reject) => {
+    const sock = c.socket;
+    let resp = Buffer.alloc(0), closed = false;
+    const finish = (err) => { if (closed) return; closed = true; try { sock.destroy(); } catch (_) {} err ? reject(new Error(err)) : resolve({ ok: true, bytes: data.length }); };
+    if (c.first.length) { finish('adb sync: unexpected bytes before the transfer'); return; }
+    sock.on('data', (d) => {
+      resp = Buffer.concat([resp, d]);
+      while (resp.length >= 4) {
+        const id = resp.slice(0, 4).toString('ascii');
+        if (id === 'OKAY') { finish(null); return; }
+        if (id === 'FAIL') {
+          if (resp.length < 8) return;
+          const n = resp.readUInt32LE(4);
+          if (resp.length < 8 + n) return;
+          finish('device: ' + resp.slice(8, 8 + n).toString()); return;
+        }
+        finish('adb sync: unexpected answer ' + id); return;
+      }
+    });
+    sock.on('error', (e) => finish('adb sync: ' + e.message));
+    sock.write(syncFrame('SEND', Buffer.from(remotePath + ',' + (opts.mode || 384))));
+    const CHUNK = 32768;
+    for (let pos = 0; pos < data.length; pos += CHUNK) sock.write(syncFrame('DATA', data.slice(pos, pos + CHUNK)));
+    const mt = Buffer.alloc(4); mt.writeUInt32LE(Math.floor(Date.now() / 1000), 0);
+    sock.write(syncFrame('DONE', mt));
+  }));
+}
+
+// The scrcpy server half (vendored, scripts/vendor/scrcpy-server): pushed to the device and run
+// through app_process. tunnel_forward=true makes it LISTEN on localabstract:scrcpy_<scid>; we then
+// connect in the order DesktopConnection.open() accepts (video first, control last) and consume the
+// dummy byte per socket when send_dummy_byte is on. Returns the lifecycle socket (its close means
+// the server died) and the scid.
+const SCRCPY = { jar: path.join(__dirname, 'vendor', 'scrcpy-server', 'scrcpy-server'), version: '5.1', remote: '/data/local/tmp/scrcpy-server' };
+function scrcpyStart(serial, opts, connOpts) {
+  opts = opts || {}; connOpts = connOpts || {};
+  if (!SERIAL_RE.test(serial)) return Promise.reject(new Error('bad serial'));
+  let jar;
+  try { jar = fs.readFileSync(SCRCPY.jar); } catch (e) { return Promise.reject(new Error('scrcpy-server jar is missing: ' + SCRCPY.jar)); }
+  const scid = crypto.randomBytes(4).toString('hex');
+  const maxSize = Math.max(0, Math.min(1920, Math.round(Number(opts.maxSize) || 800)));
+  const maxFps = Math.max(1, Math.min(120, Math.round(Number(opts.maxFps) || 30)));
+  const bitRate = Math.max(1, Math.min(50, Math.round(Number(opts.bitRate) || 8))) * 1000000;
+  const cmd = 'CLASSPATH=' + SCRCPY.remote + ' app_process / com.genymobile.scrcpy.Server ' + SCRCPY.version +
+    ' log_level=warn scid=' + scid + ' tunnel_forward=true send_dummy_byte=true video=true audio=false control=true' +
+    ' cleanup=true power_off_on_close=false max_size=' + maxSize + ' max_fps=' + maxFps + ' video_bit_rate=' + bitRate;
+  return adbPushBuf(serial, jar, SCRCPY.remote, Object.assign({ mode: 0o100600 }, connOpts)).then(() =>
+    adbRaw(serial, 'shell:' + cmd, Object.assign({ timeout: 30000 }, connOpts)).then((shell) => ({ scid, shell })));
+}
+// Connect to the server's localabstract sockets; adbd answers FAIL until the server is listening,
+// so this retries briefly. The dummy byte (send_dummy_byte=true) is consumed by the caller.
+function scrcpyAttach(serial, name, opts) {
+  const tryOnce = (n) => adbRaw(serial, 'localabstract:' + name, Object.assign({ timeout: 5000 }, opts)).catch((e) => {
+    if (n < 9 && /localabstract|closed|adb:/.test(e.message)) return new Promise((r) => setTimeout(r, 150)).then(() => tryOnce(n + 1));
+    throw e;
+  });
+  return tryOnce(0);
+}
+
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
 
 // -> true when the path is ours
@@ -232,4 +337,4 @@ function route(path, req, res) {
   return true;
 }
 
-module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, ios, enabled: () => ENABLED || IOS_ON };
+module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, adbRaw, adbPushBuf, scrcpyStart, scrcpyAttach, SCRCPY, ios, enabled: () => ENABLED || IOS_ON };
