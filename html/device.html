@@ -21,6 +21,8 @@
   #stage:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
   #scr{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:14px;box-shadow:0 6px 28px rgba(0,0,0,.25);user-select:none;-webkit-user-drag:none;touch-action:none;cursor:pointer;background:#000}
   #scr.hidden{display:none}
+  #cv{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 6px 28px rgba(0,0,0,.25);user-select:none;-webkit-user-drag:none;touch-action:none;cursor:pointer;background:#000;display:none}
+  #cv.on{display:block}
   #msg{max-width:420px;text-align:center;color:var(--mute);line-height:1.55}
   #msg b{color:var(--ink);display:block;margin-bottom:6px;font-size:14px}
   #msg code{font:12px ui-monospace,Menlo,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
@@ -32,12 +34,14 @@
 <body>
 <div class="bar">
   <select id="dev" aria-label="Device"></select>
+  <button type="button" id="stream" title="Live H.264 stream from the device (scrcpy)">▶ Stream</button>
   <button type="button" id="type" title="Type into the device (or click the screen and just type)">⌨ Type</button>
   <button type="button" id="shot" title="Save a screenshot">📷</button>
   <span class="info" id="info"></span>
 </div>
 <div id="stage" tabindex="0" aria-label="The device screen: click to tap, drag to swipe, type to enter text">
   <img id="scr" class="hidden" alt="Device screen" draggable="false">
+  <canvas id="cv" class="hidden" width="800" height="360"></canvas>
   <div id="msg"></div>
   <input id="kb" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Text for the device">
 </div>
@@ -165,6 +169,179 @@
   $('dev').addEventListener('change', (e) => { serial = e.target.value; platform(); soon(); });
   $('shot').addEventListener('click', () => { if (serial) location.href = 'screen?download=1&serial=' + encodeURIComponent(serial); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
+
+  // ---- scrcpy stream (web-device.js /device/ws): live H.264 over WebSocket, decoded with WebCodecs ----
+  // Wire format: binary frames [ch][payload] — ch 0: video bytes (device meta, then frames
+  // [type][size][pts][data]), ch 2: control events from the device; text frames are JSON status.
+  // Control to the device (channel 1): scrcpy control messages, all big-endian.
+  const cv = $('cv'), vctx = cv.getContext('2d');
+  const ST = { ws: null, vbuf: null, config: null, decoder: null };
+  const AKEY = { Enter: 66, Backspace: 67, Delete: 112, Tab: 61, Escape: 111, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123 };
+  let dW = 0, dH = 0, vframes = [], vfpsT = 0;
+
+  function u32(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; }
+  function i32(n) { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, n); return b; }
+  function i64(n) { const b = new Uint8Array(8); new DataView(b.buffer).setBigInt64(0, BigInt(n)); return b; }
+  function i16(n) { const b = new Uint8Array(2); new DataView(b.buffer).setInt16(0, n); return b; }
+  function ctlTouch(action, x, y, pressure) {
+    const b = new Uint8Array(1 + 35);
+    b[0] = 2; b[1] = action;                                        // INJECT_TOUCH_EVENT, ACTION_*
+    b.set(i64(-1), 2);                                              // pointer id: the generic finger
+    const dv = new DataView(b.buffer);
+    dv.setInt32(10, Math.round(x)); dv.setInt32(14, Math.round(y));
+    dv.setInt32(18, dW); dv.setInt32(22, dH);
+    dv.setInt16(26, pressure);                                      // u16 fixed-point: 0xFFFF = pressed
+    dv.setInt32(28, 0); dv.setInt32(32, 0);                         // actionButton, buttons
+    return b;
+  }
+  function ctlKey(action, keycode) {
+    const b = new Uint8Array(1 + 13);
+    b[0] = 0; b[1] = action; b.set(i32(keycode), 2); b.set(i32(0), 6); b.set(i32(0), 10);   // repeat, metaState
+    return b;
+  }
+  function ctlText(text) {
+    const d = new TextEncoder().encode(text.slice(0, 100));
+    const b = new Uint8Array(1 + 4 + d.length);
+    b[0] = 1; b.set(u32(d.length), 1); b.set(d, 5);
+    return b;
+  }
+  function ctlKeyBy(eventKey) { return AKEY[eventKey] || 0; }
+
+  function stopStream(quiet) {
+    const ws = ST.ws;
+    ST.ws = null;
+    if (ws) { try { ws.send(new Uint8Array([0x02])); ws.close(); } catch (_) {} }
+    cv.classList.remove('on'); scr.classList.remove('hidden');
+    $('stream').textContent = '▶ Stream';
+    clearInterval(vfpsT); vframes = [];
+    ST.decoder = null;
+    if (!quiet) { if (!serial) say('No device', ''); }
+    document.hidden || soon();
+  }
+  function info2() {
+    vframes = vframes.filter((x) => Date.now() - x < 3000);
+    $('info').textContent = dW ? dW + '×' + dH + ' · ' + (vframes.length / 3).toFixed(1) + ' fps · stream' : 'stream';
+  }
+  function draw(frameData) {
+    vctx.drawImage(frameData, 0, 0, dW, dH);
+    vframes.push(Date.now()); info2();
+  }
+  function nalTypes(annexb) {                       // NAL unit types in an AnnexB buffer
+    const out = [];
+    let i = 0;
+    while (i + 4 <= annexb.length) {
+      const sc = annexb[i] === 0 && annexb[i + 1] === 0 && annexb[i + 2] === 1 ? 3 : (annexb[i] === 0 && annexb[i + 1] === 0 && annexb[i + 2] === 0 && annexb[i + 3] === 1 ? 4 : 0);
+      if (!sc) { i++; continue; }
+      if (i + sc < annexb.length) out.push(annexb[i + sc] & 0x1f);
+      i += sc;
+      let j = i;
+      while (j + 3 <= annexb.length && !(annexb[j] === 0 && annexb[j + 1] === 0 && (annexb[j + 2] === 1 || annexb[j + 2] === 0 && annexb[j + 3] === 1))) j++;
+      i = j;
+    }
+    return out;
+  }
+  function feedVideo(b) {                           // b: Uint8Array chunk of the video socket
+    ST.vbuf = ST.vbuf ? (function (a, b2) { const o = new Uint8Array(a.length + b2.length); o.set(a); o.set(b2, a.length); return o; })(ST.vbuf, b) : b;
+    const u8 = ST.vbuf;
+    if (u8.length < 64 + 12) return;
+    if (!dW) { dW = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 8); dH = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 12); cv.width = dW; cv.height = dH; }
+    let pos = 64 + 12;                              // device name (64) + codec meta (codec 4, w 4, h 4)
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteOffset + u8.length);
+    while (u8.length - pos >= 17) {
+      const type = u8[pos];
+      const size = Number(dv.getBigUint64(pos + 1));
+      const pts = Number(dv.getBigUint64(pos + 9));
+      if (u8.length - pos - 17 < size) break;
+      const data = u8.subarray(pos + 17, pos + 17 + size);
+      pos += 17 + size;
+      if (type === 0 && !ST.decoder && window.VideoDecoder) {    // configuration packet (SPS+PPS, AnnexB)
+        const sps = (nalTypes(data).indexOf(7) >= 0);
+        const first = data[(data[0] === 0 && data[1] === 0) ? (data[2] === 1 ? 3 : 4) : 0];
+        const off = (data[0] === 0 && data[1] === 0) ? (data[2] === 1 ? 3 : 4) : 0;
+        const codec = 'avc1.' + data[off + 1].toString(16).padStart(2, '0') + data[off + 2].toString(16).padStart(2, '0') + data[off + 3].toString(16).padStart(2, '0');
+        ST.config = data;
+        ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { $('info').textContent = 'decoder: ' + e.message; stopStream(true); } });
+        ST.decoder.configure({ codec: codec, avc: { format: 'annexb' }, optimizeForLatency: true });
+        continue;
+      }
+      if (!ST.decoder) { ST.vbuf = u8.subarray(pos); pos = 0; continue; }
+      const nals = nalTypes(data);
+      const key = nals.includes(5) || nals.includes(7);
+      try {
+        ST.decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round(pts / 1000), data: key && ST.config ? concat2(ST.config, data) : data }));
+      } catch (_) {}
+      ST.vbuf = new Uint8Array(0); pos = 0;
+    }
+  }
+  function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
+
+  function startStream() {
+    if (ST.ws || !serial) return;
+    scr.classList.add('hidden'); cv.classList.add('on');
+    say('');
+    $('stream').textContent = '■ Stop';
+    dW = 0; dH = 0; ST.vbuf = null; ST.config = null; ST.decoder = null;
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(proto + '://' + location.host + '/device/ws?serial=' + encodeURIComponent(serial) + '&maxSize=800&maxFps=30&bitRate=8');
+    ws.binaryType = 'arraybuffer';
+    ST.ws = ws;
+    ws.onmessage = (e) => {
+      if (typeof e.data === 'string') {
+        let o; try { o = JSON.parse(e.data); } catch (_) { return; }
+        if (o.type === 'log' && o.line) $('info').textContent = 'stream: ' + o.line.slice(0, 80);
+        if (o.type === 'error') { $('info').textContent = 'stream: ' + o.error; stopStream(true); }
+        if (o.type === 'ended') stopStream(!!o.why);
+        return;
+      }
+      const b = new Uint8Array(e.data);
+      if (!b.length) return;
+      if (b[0] === 0) feedVideo(b.subarray(1));
+    };
+    ws.onclose = () => { if (ST.ws === ws) stopStream(true); };
+    ws.onerror = () => {};
+  }
+  $('stream').addEventListener('click', () => { if (ST.ws) stopStream(true); else startStream(); });
+  $('dev').addEventListener('change', () => { if (ST.ws) stopStream(true); });
+
+  // stream control: taps and swipes on the canvas, keys and text via scrcpy control messages
+  const cvPt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * dW / r.width, y: (e.clientY - r.top) * dH / r.height }; };
+  let sdown = null;
+  cv.addEventListener('pointerdown', (e) => { if (e.button || !ST.ws) return; e.preventDefault(); stage.focus(); cv.setPointerCapture(e.pointerId); const p = cvPt(e); sdown = Object.assign(p, { t: Date.now() }); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(0, p.x, p.y, 0xFFFF))); });
+  cv.addEventListener('pointermove', (e) => { if (!sdown || !ST.ws) return; const p = cvPt(e); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(2, p.x, p.y, 0xFFFF))); });
+  cv.addEventListener('pointerup', (e) => { if (!sdown || !ST.ws) return; const p = cvPt(e); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(1, p.x, p.y, 0))); sdown = null; });
+  cv.addEventListener('pointercancel', () => { if (sdown && ST.ws) ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(1, sdown.x, sdown.y, 0))); sdown = null; });
+  cv.addEventListener('wheel', (e) => {
+    if (!ST.ws) return; e.preventDefault();
+    const p = cvPt(e);
+    const v = Math.max(-16, Math.min(16, -e.deltaY / 100));
+    const b = new Uint8Array(1 + 24);
+    b[0] = 3;
+    const dv = new DataView(b.buffer);
+    dv.setInt32(1, Math.round(p.x)); dv.setInt32(5, Math.round(p.y));
+    dv.setInt32(9, dW); dv.setInt32(13, dH);
+    dv.setInt16(17, 0); dv.setInt16(19, Math.round(v * 32768));
+    dv.setInt32(21, 0);
+    ST.ws.send(concat2(new Uint8Array([1]), b));
+  }, { passive: false });
+  function streamKey(e) {
+    if (!ST.ws) return false;
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Tab' || e.key === 'Escape' || e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      const kc = ctlKeyBy(e.key);
+      if (kc) { ST.ws.send(concat2(new Uint8Array([1]), ctlKey(0, kc))); ST.ws.send(concat2(new Uint8Array([1]), ctlKey(1, kc))); }
+      return true;
+    }
+    if (e.key.length === 1) { e.preventDefault(); ST.ws.send(concat2(new Uint8Array([1]), ctlText(e.key))); return true; }
+    return false;
+  }
+  stage.addEventListener('keydown', (e) => { if (streamKey(e)) return; }, true);
+  stage.addEventListener('paste', (e) => { const t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text') : ''; if (t && ST.ws) { e.preventDefault(); for (const ch of t.slice(0, 200)) ST.ws.send(concat2(new Uint8Array([1]), ctlText(ch))); } });
+  document.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => {
+    const MAP = { BACK: 4, HOME: 3, APP_SWITCH: 187, VOLUME_UP: 24, VOLUME_DOWN: 25 };
+    if (ST.ws && MAP[b.dataset.key]) { ST.ws.send(concat2(new Uint8Array([1]), ctlKey(0, MAP[b.dataset.key]))); ST.ws.send(concat2(new Uint8Array([1]), ctlKey(1, MAP[b.dataset.key]))); return; }
+    post({ type: 'key', key: b.dataset.key });
+  }));
 
   say('Connecting…', '');
   loadStatus().then(() => frame());
