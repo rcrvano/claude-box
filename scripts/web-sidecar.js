@@ -971,6 +971,16 @@ function start(opts) {
   httpServer.on('upgrade', onUpgrade);
   httpServer.listen(PORT, IFACE, () => console.error(`sidecar http://${IFACE}:${PORT} -> ttyd ${TTYD}`));
   servers.push(httpServer);
+  // Sessions' cb-mcp talks to 127.0.0.1:PORT, and the API-token door only accepts loopback sources
+  // — so a box bound to a LAN address must also listen on 127.0.0.1, or every session-only API
+  // (vault, the artifact panel) answers 401 to its own sessions no matter what they send.
+  if (IFACE !== '127.0.0.1') {
+    const lo = http.createServer({ requestTimeout: 0 }, handler);
+    lo.on('upgrade', onUpgrade);
+    lo.on('error', (e) => console.error(`sidecar loopback 127.0.0.1:${PORT}: ${e.message} (is something squatting on the port?)`));
+    lo.listen(PORT, '127.0.0.1', () => console.error(`sidecar loopback http://127.0.0.1:${PORT} -> ttyd ${TTYD}`));
+    servers.push(lo);
+  }
   if (tls) {
     const httpsServer = https.createServer(Object.assign({ requestTimeout: 0 }, tls), handler);
     httpsServer.on('upgrade', onUpgrade);
