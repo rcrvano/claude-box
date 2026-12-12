@@ -193,8 +193,8 @@ function adbRaw(serial, service, opts) {
   opts = opts || {};
   return new Promise((resolve, reject) => {
     const s = net.connect({ host: opts.host || HOST, port: opts.port || PORT });
-    let buf = Buffer.alloc(0), stage = serial ? 'transport' : 'service', live = false;
-    const fail = (e) => { if (live) return; clearTimeout(t); s.destroy(); reject(new Error(e)); };
+    let buf = Buffer.alloc(0), stage = serial ? 'transport' : 'service', live = false, done = false;
+    const fail = (e) => { if (done) return; done = true; clearTimeout(t); s.destroy(); reject(new Error(e)); };
     const t = setTimeout(() => fail('adb: no answer in ' + Math.round((opts.timeout || 15000) / 1000) + 's'), opts.timeout || 15000);
     const send = (x) => s.write(hex4(x) + x);
     s.on('connect', () => send(serial ? 'host:transport:' + serial : service));
@@ -290,6 +290,107 @@ function scrcpyAttach(serial, name, opts) {
   return tryOnce(0);
 }
 
+// ---- the scrcpy stream over WebSocket (sidecar /device/ws, the panel's own origin + login) ----
+// Binary frames carry a 1-byte channel prefix: 0 = video bytes from the device, 2 = control bytes
+// from the device; the browser sends channel 1 (control to the device). Text frames are JSON status.
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+function wsEncode(buf, opcode) {
+  const head = Buffer.alloc(10);
+  head[0] = 0x80 | (opcode || 2);
+  const len = buf.length;
+  let n = 2;
+  if (len < 126) head[1] = len;
+  else if (len < 65536) { head[1] = 126; head.writeUInt16BE(len, 2); n = 4; }
+  else { head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); n = 10; }
+  return Buffer.concat([head.slice(0, n), buf]);
+}
+function wsParse(acc) {   // -> { frames: [{fin, opcode, payload}], rest } (client frames are masked)
+  const frames = [];
+  let i = 0;
+  while (acc.length - i >= 2) {
+    const b0 = acc[i], b1 = acc[i + 1];
+    const fin = !!(b0 & 0x80), opcode = b0 & 0x0f, masked = !!(b1 & 0x80);
+    let len = b1 & 0x7f, off = i + 2;
+    if (len === 126) { if (acc.length - off < 2) break; len = acc.readUInt16BE(off); off += 2; }
+    else if (len === 127) { if (acc.length - off < 8) break; len = Number(acc.readBigUInt64BE(off)); off += 8; }
+    const maskLen = masked ? 4 : 0;
+    if (acc.length - off < len + maskLen) break;
+    let payload = acc.slice(off + maskLen, off + maskLen + len);
+    if (masked) { const key = acc.slice(off, off + 4); for (let j = 0; j < payload.length; j++) payload[j] ^= key[j % 4]; }
+    i = off + maskLen + len;
+    frames.push({ fin, opcode, payload });
+  }
+  return { frames, rest: acc.slice(i) };
+}
+function streamUpgrade(req, socket, head) {
+  if (!ENABLED) { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
+  const q = new URL(req.url, 'http://x').searchParams;
+  const serial = q.get('serial') || '';
+  if (!SERIAL_RE.test(serial)) { socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
+  const key = req.headers['sec-websocket-key'];
+  if (!key) { socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ' +
+    crypto.createHash('sha1').update(key + WS_GUID).digest('base64') + '\r\n\r\n');
+  const say = (o) => { try { socket.write(wsEncode(Buffer.from(JSON.stringify(o)), 1)); } catch (_) {} };
+  const feed = (ch, buf) => { try { socket.write(wsEncode(Buffer.concat([Buffer.from([ch]), buf]), 2)); } catch (_) {} };
+  let dead = false, ctl = null, logTxt = '';
+  const stop = (why) => {
+    if (dead) return; dead = true;
+    try { say({ type: 'ended', why: why || '' }); } catch (_) {}
+    try { socket.end(); } catch (_) {}
+    for (const f of stopFns.splice(0)) { try { f(); } catch (_) {} }
+  };
+  const stopFns = [];
+  let acc = (head && head.length ? Buffer.from(head) : Buffer.alloc(0));
+  socket.on('data', (d) => {
+    if (dead) return;
+    acc = Buffer.concat([acc, d]);
+    const { frames, rest } = wsParse(acc);
+    acc = rest;
+    for (const f of frames) {
+      if (f.opcode === 8) { stop('browser closed'); return; }
+      if (f.opcode === 9) { try { socket.write(wsEncode(f.payload, 0xA)); } catch (_) {} continue; }
+      if (f.opcode === 1) {                                     // text: JSON commands
+        let o; try { o = JSON.parse(f.payload.toString()); } catch (_) { continue; }
+        if (o.op === 'stop') { stop('stopped'); return; }
+        continue;
+      }
+      if (f.opcode === 2 && f.payload.length && f.payload[0] === 1 && ctl) {   // channel 1: control to the device
+        try { ctl.write(f.payload.slice(1)); } catch (_) {}
+      }
+    }
+  });
+  socket.on('error', () => stop('socket error'));
+  socket.on('close', () => stop('closed'));
+  // start the scrcpy flow and attach the sockets in the order the server accepts them
+  scrcpyStart(serial, { maxSize: Number(q.get('maxSize')) || 800, maxFps: Number(q.get('maxFps')) || 30, bitRate: Number(q.get('bitRate')) || 8 })
+    .then((st) => {
+      if (dead) { try { st.shell.socket.destroy(); } catch (_) {} return; }
+      stopFns.push(() => { try { st.shell.socket.destroy(); } catch (_) {} });
+      st.shell.socket.on('adbdata', (d) => {                    // the server's Ln log lines
+        logTxt = (logTxt + d.toString()).slice(-4000);
+        const lines = logTxt.split('\n'); logTxt = lines.pop();
+        for (const l of lines) if (l.trim()) say({ type: 'log', line: l.trim().slice(0, 300) });
+      });
+      st.shell.socket.on('close', () => { if (!dead) say({ type: 'log', line: 'scrcpy server exited' }); stop('server exited'); });
+      return scrcpyAttach(serial, 'scrcpy_' + st.scid).then((video) => {
+        if (dead) { video.socket.destroy(); return; }
+        if (video.first.length) feed(0, video.first);
+        video.socket.on('adbdata', (d) => feed(0, d));
+        video.socket.on('close', () => { if (!dead) say({ type: 'ended', why: 'video socket closed' }); });
+        stopFns.push(() => { try { video.socket.destroy(); } catch (_) {} });
+        return scrcpyAttach(serial, 'scrcpy_' + st.scid).then((ctlS) => {
+          if (dead) { ctlS.socket.destroy(); return; }
+          ctl = ctlS.socket;
+          if (ctlS.first.length) feed(2, ctlS.first);
+          ctlS.socket.on('adbdata', (d) => feed(2, d));
+          stopFns.push(() => { try { ctlS.socket.destroy(); } catch (_) {} });
+          say({ type: 'started', scid: st.scid });
+        }, (e) => say({ type: 'error', error: e.message }));
+      }, (e) => say({ type: 'error', error: e.message }));
+    }, (e) => { say({ type: 'error', error: e.message }); stop('failed'); });
+}
+
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
 
 // -> true when the path is ours
@@ -337,4 +438,4 @@ function route(path, req, res) {
   return true;
 }
 
-module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, adbRaw, adbPushBuf, scrcpyStart, scrcpyAttach, SCRCPY, ios, enabled: () => ENABLED || IOS_ON };
+module.exports = { route, status, devices, screen, input, inputCmd, parseDevices, pngSize, call, adbRaw, adbPushBuf, scrcpyStart, scrcpyAttach, streamUpgrade, wsEncode, wsParse, SCRCPY, ios, enabled: () => ENABLED || IOS_ON };

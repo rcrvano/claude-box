@@ -940,6 +940,10 @@ function onUpgrade(req, socket, head) {
       if (!chat) { socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n'); return; }
       chat.handleUpgrade(req, socket, head); return;
     }
+    if (req.url.split('?')[0] === '/device/ws') {
+      if (!device.enabled()) { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
+      device.streamUpgrade(req, socket, head); return;
+    }
     const up = net.connect(TTYD, '127.0.0.1', () => {
       up.write(`${req.method} ${req.url} HTTP/1.1\r\n` +
         Object.entries(ttydHeaders(req.headers)).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n');

@@ -5,6 +5,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const net = require('net');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
 
 // a 2x3 PNG header is all the module looks at
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from('IHDR'),
@@ -262,4 +266,121 @@ test('scrcpyAttach: retries while the server is not listening, consumes the dumm
   assert.strictEqual(seen[0], 0x00, 'the dummy byte is handed to the caller');
   assert.ok(seen.slice(1).toString().startsWith('META'), 'the first bytes are the rest of the stream');
   att.socket.destroy();                                   // let the runner exit
+});
+
+// ---------- the scrcpy stream relay over WebSocket: through the real sidecar, like the panel ----------
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+function wsMask(payload) {           // a client frame: masked, like browsers send
+  const key = crypto.randomBytes(4);
+  const p = Buffer.from(payload);
+  for (let i = 0; i < p.length; i++) p[i] ^= key[i % 4];
+  const head = Buffer.alloc(10);
+  head[0] = 0x82;                    // fin + binary
+  head[1] = 0x80 | p.length;
+  key.copy(head, 2);
+  return Buffer.concat([head.slice(0, 6), p]);
+}
+function wsClient(port, path, auth) {
+  return new Promise((res, rej) => {
+    const key = crypto.randomBytes(16).toString('base64');
+    const c = net.connect(port, '127.0.0.1', () => {
+      c.write('GET ' + path + ' HTTP/1.1\r\nhost: x\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-key: ' + key +
+        '\r\nsec-websocket-version: 13' + (auth ? '\r\nauthorization: Basic ' + Buffer.from(auth).toString('base64') : '') + '\r\n\r\n');
+    });
+    const frames = [];
+    let buf = Buffer.alloc(0), stage = 'handshake', failed = false, waiter = null, lastSeen = 0;
+    const pump = () => {
+      const { frames: parsed, rest } = require('../scripts/web-device.js').wsParse(buf);
+      buf = rest;
+      for (const f of parsed) { frames.push(f); if (waiter) { const w = waiter; waiter = null; w(); } lastSeen = frames.length; }
+    };
+    c.on('data', (d) => { buf = Buffer.concat([buf, d]); if (stage === 'handshake') {
+      const i = buf.indexOf('\r\n\r\n');
+      if (i < 0) return;
+      const head = buf.slice(0, i).toString();
+      const line1 = head.split('\r\n')[0];
+      const got = (/sec-websocket-accept: (\S+)/.exec(head) || [])[1] || '';
+      const want = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+      stage = 'open'; buf = buf.slice(i + 4); pump();
+      if (line1.indexOf('101') === -1 || got !== want) { failed = true; rej(new Error('handshake: ' + line1 + ' accept ' + got)); return; }
+      res({ socket: c, frames, sendBin: (b) => c.write(wsMask(b)), waitFrame: () => new Promise((r2) => { pump(); if (frames.length > lastSeen) { const f = frames[frames.length - 1]; r2(f); } else waiter = r2; }) });
+      if (buf.length) pump();
+    } else pump(); });
+    c.on('error', (e) => { if (!failed) rej(e); });
+  });
+}
+
+test('streamUpgrade: through the sidecar, video relay with the channel prefix, control to the device', { timeout: 25000 }, async (t) => {
+  const TSW = Date.now(); console.error('[t9] start');
+  process.env.WEB_ANDROID = '1';
+  process.env.WEB_TERMINAL_PORT = String(21000 + Math.floor(Math.random() * 20000));
+  process.env.WEB_TERMINAL_INTERFACE = '127.0.0.1';
+  process.env.WEB_TERMINAL_PASSWORD = 'testpass1';
+  process.env.WEB_AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wsauth-'));
+  process.env.WEB_CHAT_MODULE = '/nonexistent';
+  process.env.WEB_WORKSPACE_MODULE = '/nonexistent';
+  process.env.WEB_PANEL_MODULE = '/nonexistent';
+  process.env.WEB_INBOX_MODULE = '/nonexistent';
+  process.env.WEB_TASKS_MODULE = '/nonexistent';
+  process.env.WEB_TLS_CERT = ''; delete process.env.WEB_TLS_KEY;
+  let pushDone = () => {};
+  const pushed = new Promise((r) => { pushDone = r; });
+  let videoConn = null, ctlConn = null, ctlBytes = Buffer.alloc(0);
+  let sync = null, pushConn = null;
+  const meta = Buffer.concat([Buffer.alloc(64), Buffer.from('avc1'), Buffer.from([0, 0, 3, 0x20, 0, 0, 5, 0])]);
+  const frame = Buffer.concat([Buffer.from([1]), Buffer.alloc(16), Buffer.from('H264DATA')]);
+  const { port: adbPort, srv } = await fakeAdb({
+    command(cmd, c) {
+      console.error('[fake-cmd]', Date.now() - TSW, cmd.slice(0, 44));
+      if (cmd === 'host:transport:t1') return {};
+      if (cmd === 'sync:') { pushConn = c; sync = { buf: Buffer.alloc(0) }; return { raw: true }; }
+      if (/^shell:CLASSPATH=/.test(cmd)) return { raw: true };
+      if (/^localabstract:scrcpy_/.test(cmd)) {
+        if (!videoConn) { videoConn = c; setTimeout(() => { try { c.write(Buffer.concat([Buffer.from([0x00]), meta, frame])); } catch (_) {} }, 150); }
+        else if (!ctlConn) { ctlConn = c; }
+        return { raw: true };
+      }
+      return { raw: true };
+    },
+    raw(conn, buf) {
+      if (conn === pushConn) {                          // the push connection: accumulate sync frames
+        sync.buf = Buffer.concat([sync.buf, buf]);
+        while (sync.buf.length >= 8) {
+          const id = sync.buf.slice(0, 4).toString('ascii');
+          const n = sync.buf.readUInt32LE(4);
+          if (sync.buf.length < 8 + n) return;
+          sync.buf = sync.buf.slice(8 + n);
+          if (id === 'DONE') { conn.write('OKAY'); pushDone(); }
+        }
+        return;
+      }
+      if (conn === ctlConn && buf.length) { ctlBytes = Buffer.concat([ctlBytes, buf]); }
+    },
+  });
+  t.after(() => { srv.closeAllConnections && srv.closeAllConnections(); srv.close(); });
+  process.env.ANDROID_ADB_PORT = String(adbPort);
+  delete require.cache[require.resolve('../scripts/web-device.js')];   // the sidecar must get THIS instance (the fake's port)
+  require('../scripts/web-device.js');
+  const errors = console.error; console.error = () => {};
+  const servers = require('../scripts/web-sidecar.js').start();
+  console.error = errors;
+  console.error('[t9] sidecar started at', Date.now() - TSW);
+  t.after(() => servers.forEach((s) => s.close()));
+  const webPort = Number(process.env.WEB_TERMINAL_PORT);
+  const client = await wsClient(webPort, '/device/ws?serial=t1', 'claude:testpass1').catch((e) => { console.error('[ws] handshake failed:', e.message); t.fail('handshake: ' + e.message); throw e; });
+  t.after(() => client.socket.destroy());
+  console.error('[ws] handshake ok at', Date.now() - TSW);
+  await pushed;                                        // the jar push runs when the WS opens
+  console.error('[ws] pushed ok at', Date.now() - TSW);
+  // wait for the video socket attach and the first relayed bytes (ch 0: dummy+meta+frame)
+  const waitFor = (fn, ms) => new Promise((r) => { const t0 = Date.now(); const tick = () => { if (fn()) return r(true); if (Date.now() - t0 > ms) return r(false); setTimeout(tick, 60); }; tick(); });
+  const gotVideo = await waitFor(() => client.frames.some((f) => f.opcode === 2 && f.payload[0] === 0 && f.payload.slice(1).indexOf(Buffer.from('H264DATA')) > 0), 8000);
+  console.error('[ws] video relay at', Date.now() - TSW, 'frames:', client.frames.length);
+  assert.ok(gotVideo, 'video bytes relayed with channel 0 (meta + frame inside)');
+  // control: a channel-1 frame from the browser lands on the device's control socket
+  client.sendBin(Buffer.from([1, 0xAB, 0xCD]));
+  const gotCtl = await waitFor(() => ctlBytes.includes(0xAB), 5000);
+  console.error('[ws] control relay at', Date.now() - TSW);
+  assert.ok(gotCtl, 'the control bytes reach the device');
+  client.socket.destroy();
 });
