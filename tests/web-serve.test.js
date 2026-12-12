@@ -197,3 +197,36 @@ test('MCP urls: ${VAR} / ${VAR:-default} filled from the env (Claude Code takes 
   delete process.env.CB_T_URL;
 });
 
+
+// Sessions' cb-mcp talks to 127.0.0.1:PORT, and the API-token door only accepts loopback sources —
+// so when the box is bound to a non-loopback interface, the sidecar must also listen on 127.0.0.1.
+test('sidecar: a box bound to a non-loopback interface also listens on 127.0.0.1', async (t) => {
+  const { spawn } = require('child_process');
+  const net = require('net');
+  const dir = fs.mkdtempSync(path.join(tmp, 'lo-'));
+  const crt = path.join(dir, 'c.crt'), key = path.join(dir, 'c.key');
+  require('child_process').execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', crt, '-days', '1', '-subj', '/CN=t'], { stdio: 'ignore' });
+  const free = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+  const port = await free();
+  const script = `
+    const sc = require(${JSON.stringify(path.join(__dirname, '..', 'scripts', 'web-sidecar.js'))});
+    process.env.WEB_TLS_CERT = ${JSON.stringify(crt)}; process.env.WEB_TLS_KEY = ${JSON.stringify(key)};
+    sc.start({});`;
+  const child = spawn(process.execPath, ['-e', script], {
+    env: Object.assign({}, process.env, { HOME: dir, WEB_TERMINAL_PORT: String(port), WEB_TLS_PORT: '0',
+      WEB_TERMINAL_INTERFACE: '127.0.0.2', WEB_TLS_CERT: '', WEB_TLS_KEY: '', WEB_CHAT_MODULE: '/nonexistent',
+      WEB_TASKS_MODULE: '/nonexistent', WEB_PANEL_MODULE: '/nonexistent', WEB_WORKSPACE_MODULE: '/nonexistent' }),
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  t.after(() => child.kill());
+  const up = await new Promise((res) => {
+    let err = ''; const timer = setTimeout(() => res(err), 8000);
+    child.stderr.on('data', (d) => { err += d; if (/sidecar loopback/.test(err)) { clearTimeout(timer); res(err); } });
+  });
+  assert.match(up, /sidecar loopback http:\/\/127\.0\.0\.1:/, 'a loopback listener starts beside the bound one');
+  const answer = await new Promise((res, rej) => {
+    const rq = require('http').get({ host: '127.0.0.1', port, path: '/chat/api/vault/catalog', headers: { 'x-cb-api-token': 'nope' } }, (r) => { r.resume(); res(r.statusCode); });
+    rq.on('error', rej); rq.setTimeout(4000, () => { rq.destroy(new Error('loopback listener silent')); });
+  });
+  assert.strictEqual(answer, 401, 'the token door answers on loopback (401 for a wrong token)');
+});
