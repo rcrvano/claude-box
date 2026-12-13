@@ -232,7 +232,8 @@
   }
   $('info').addEventListener('click', () => { if (ST.logs.length) showStreamLog('server log (last ' + ST.logs.length + ' lines)'); });
   function draw(frameData) {
-    vctx.drawImage(frameData, 0, 0, dW, dH);
+    if (cv.width !== frameData.displayWidth) { cv.width = frameData.displayWidth; cv.height = frameData.displayHeight; }
+    vctx.drawImage(frameData, 0, 0);
     vframes.push(Date.now()); info2();
   }
   function nalTypes(annexb) {                       // NAL unit types in an AnnexB buffer
@@ -289,8 +290,8 @@
   function startStream() {
     if (ST.ws || !serial) { slog('start skipped: ws', !!ST.ws, 'serial', serial); return; }
     slog('starting on', serial);
-    scr.classList.add('hidden'); cv.classList.add('on');
     say('');
+    scr.classList.add('hidden'); cv.classList.add('on');
     $('stream').textContent = '■ Stop';
     dW = 0; dH = 0; ST.vbuf = null; ST.config = null; ST.decoder = null;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
