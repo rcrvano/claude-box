@@ -136,6 +136,7 @@ function fakeAdb(handler) {
             const verdict = handler.command(cmd, c) || {};
             if (verdict.fail) { c.write('FAIL' + verdict.fail.length.toString(16).padStart(4, '0') + verdict.fail); c.end(); return; }
             c.write('OKAY');
+            if (verdict.out) { c.write(verdict.out); if (verdict.end) { c.end(); return; } }
             if (verdict.raw) { stage = 'raw'; const b = buf; buf = Buffer.alloc(0); if (handler.raw) handler.raw(c, b); }
           } else {
             if (!buf.length) return;
@@ -199,6 +200,10 @@ test('scrcpyStart: pushes the vendored jar, launches app_process with the 5.1 ar
       if (cmd === 'host:transport:t1') return {};
       if (cmd === 'sync:') { sync = { buf: Buffer.alloc(0), data: [], path: '', mode: '' }; return { raw: true }; }
       if (/^shell:CLASSPATH=/.test(cmd)) { shellCmd = cmd.slice(6); return { raw: true }; }
+      if (/^shell:md5sum/.test(cmd)) {
+        const hex = crypto.createHash('md5').update(jar).digest('hex');
+        return { raw: true, out: hex + '  /data/local/tmp/claude-box-scrcpy-server\n', end: true };
+      }
       return { raw: true };
     },
     raw(conn, buf) {
@@ -335,6 +340,11 @@ test('streamUpgrade: through the sidecar, video relay with the channel prefix, c
       if (cmd === 'host:transport:t1') return {};
       if (cmd === 'sync:') { pushConn = c; sync = { buf: Buffer.alloc(0) }; return { raw: true }; }
       if (/^shell:CLASSPATH=/.test(cmd)) return { raw: true };
+      if (/^shell:md5sum/.test(cmd)) {
+        const jar = require('fs').readFileSync(require('../scripts/web-device.js').SCRCPY.jar);
+        const hex = crypto.createHash('md5').update(jar).digest('hex');
+        return { raw: true, out: hex + '  /data/local/tmp/claude-box-scrcpy-server\n', end: true };
+      }
       if (/^localabstract:scrcpy_/.test(cmd)) {
         if (!videoConn) { videoConn = c; setTimeout(() => { try { c.write(Buffer.concat([Buffer.from([0x00]), meta, frame])); } catch (_) {} }, 150); }
         else if (!ctlConn) { ctlConn = c; }

@@ -277,8 +277,22 @@ function scrcpyStart(serial, opts, connOpts) {
   const cmd = 'CLASSPATH=' + SCRCPY.remote + ' app_process / com.genymobile.scrcpy.Server ' + SCRCPY.version +
     ' log_level=warn scid=' + scid + ' tunnel_forward=true send_dummy_byte=true video=true audio=false control=true' +
     ' cleanup=true power_off_on_close=false max_size=' + maxSize + ' max_fps=' + maxFps + ' video_bit_rate=' + bitRate;
-  return adbPushBuf(serial, jar, SCRCPY.remote, Object.assign({ mode: 0o100600 }, connOpts)).then(() =>
-    adbRaw(serial, 'shell:' + cmd, Object.assign({ timeout: 30000 }, connOpts)).then((shell) => ({ scid, shell })));
+  // stale artifacts from ws-scrcpy (its jar was pushed to this directory and its dalvik-cache
+  // lives there too): wipe them so the fresh jar is what app_process actually loads, then verify
+  // what landed — a stale odex with no file would still "run" and report a wrong version
+  const prep = adbRaw(serial, 'shell:rm -f /data/local/tmp/scrcpy-server /data/local/tmp/scrcpy-server.jar; rm -rf /data/local/tmp/dalvik-cache', Object.assign({ timeout: 15000 }, connOpts)).catch(() => {});
+  return prep.then(() => adbPushBuf(serial, jar, SCRCPY.remote, Object.assign({ mode: 0o100600 }, connOpts)).then(() =>
+    adbRaw(serial, 'shell:md5sum ' + SCRCPY.remote, Object.assign({ timeout: 15000 }, connOpts)).then((md5sock) =>
+      new Promise((resolve, reject) => {
+        let out = md5sock.first.toString();                 // the bytes may ride with the OKAY
+        md5sock.socket.on('adbdata', (d) => { out += d.toString(); });
+        md5sock.socket.on('close', () => {
+          const got = (/^([0-9a-f]{32})/.exec(out.trim()) || [])[1];
+          if (!got || got !== crypto.createHash('md5').update(jar).digest('hex')) return reject(new Error('the scrcpy jar did not land on the device'));
+          adbRaw(serial, 'shell:' + cmd, Object.assign({ timeout: 30000 }, connOpts)).then((shell) => resolve({ scid, shell }), reject);
+        });
+        md5sock.socket.on('error', (e) => reject(e));
+      }))));
 }
 // Connect to the server's localabstract sockets; adbd answers FAIL until the server is listening,
 // so this retries briefly. The dummy byte (send_dummy_byte=true) is consumed by the caller.
