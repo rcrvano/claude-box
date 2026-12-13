@@ -264,7 +264,11 @@ function adbPushBuf(serial, data, remotePath, opts) {
 // connect in the order DesktopConnection.open() accepts (video first, control last) and consume the
 // dummy byte per socket when send_dummy_byte is on. Returns the lifecycle socket (its close means
 // the server died) and the scid.
-const SCRCPY = { jar: path.join(__dirname, 'vendor', 'scrcpy-server', 'scrcpy-server'), version: '5.1', remote: '/data/local/tmp/scrcpy-server' };
+const SCRCPY = { jar: path.join(__dirname, 'vendor', 'scrcpy-server', 'scrcpy-server'), version: '2.4', remote: '/data/local/tmp/claude-box-scrcpy-server' };
+// OWN path + 2.4: ws-scrcpy left a dalvik-cache in /data/local/tmp keyed by ITS jar (1.19-ws8) —
+// app_process loaded the stale odex and reported 1.19-ws8 no matter what we pushed. A fresh path
+// and a wiped dalvik-cache make our push the only thing app_process can load. 2.4 (not 5.x):
+// the newest server that still runs on Android 5+ — 5.x crashed on the Android 11 emulator.
 function scrcpyStart(serial, opts, connOpts) {
   opts = opts || {}; connOpts = connOpts || {};
   if (!SERIAL_RE.test(serial)) return Promise.reject(new Error('bad serial'));
@@ -276,7 +280,7 @@ function scrcpyStart(serial, opts, connOpts) {
   const bitRate = Math.max(1, Math.min(50, Math.round(Number(opts.bitRate) || 8))) * 1000000;
   const cmd = 'CLASSPATH=' + SCRCPY.remote + ' app_process / com.genymobile.scrcpy.Server ' + SCRCPY.version +
     ' log_level=warn scid=' + scid + ' tunnel_forward=true send_dummy_byte=true video=true audio=false control=true' +
-    ' cleanup=true power_off_on_close=false max_size=' + maxSize + ' max_fps=' + maxFps + ' video_bit_rate=' + bitRate;
+    ' cleanup=false max_size=' + maxSize + ' max_fps=' + maxFps + ' video_bit_rate=' + bitRate;
   // stale artifacts from ws-scrcpy (its jar was pushed to this directory and its dalvik-cache
   // lives there too): wipe them so the fresh jar is what app_process actually loads, then verify
   // what landed — a stale odex with no file would still "run" and report a wrong version

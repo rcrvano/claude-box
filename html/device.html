@@ -167,7 +167,7 @@
   $('type').addEventListener('click', () => { kb.focus(); });       // brings up the on-screen keyboard on a tablet
 
   document.querySelectorAll('[data-key]').forEach((b) => b.addEventListener('click', () => post({ type: 'key', key: b.dataset.key })));
-  $('dev').addEventListener('change', (e) => { serial = e.target.value; platform(); soon(); });
+  $('dev').addEventListener('change', (e) => { serial = e.target.value; platform(); if (ST.auto && !/^ios:/.test(serial)) { stopStream('device switched', true); startStream(); } else soon(); });
   $('shot').addEventListener('click', () => { if (serial) location.href = 'screen?download=1&serial=' + encodeURIComponent(serial); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
 
@@ -176,7 +176,8 @@
   // [type][size][pts][data]), ch 2: control events from the device; text frames are JSON status.
   // Control to the device (channel 1): scrcpy control messages, all big-endian.
   const cv = $('cv'), vctx = cv.getContext('2d');
-  const ST = { ws: null, vbuf: null, config: null, decoder: null, logs: [] };
+  const ST = { ws: null, vbuf: null, config: null, decoder: null, logs: [], auto: true };
+  const slog = (...a) => { try { console.log('[stream]', ...a); } catch (_) {} };
   const AKEY = { Enter: 66, Backspace: 67, Delete: 112, Tab: 61, Escape: 111, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123 };
   let dW = 0, dH = 0, vframes = [], vfpsT = 0;
 
@@ -212,15 +213,17 @@
     say(title, '<div style="text-align:left;white-space:pre-wrap;font:11px ui-monospace,Menlo,monospace;max-height:50vh;overflow:auto">' +
       esc(ST.logs.join('\n')) + '</div><br><button type="button" class="btn" onclick="document.dispatchEvent(new Event(\'stream-retry\'))">▶ Retry stream</button>');
   }
-  function stopStream(quiet) {
+  function stopStream(why, quiet) {
     const ws = ST.ws;
     ST.ws = null;
-    if (ws) { try { ws.send(new Uint8Array([0x02])); ws.close(); } catch (_) {} }
+    if (ws) { try { ws.close(); } catch (_) {} }
+    slog('stopped:', why || '');
     cv.classList.remove('on'); scr.classList.remove('hidden');
     $('stream').textContent = '▶ Stream';
     clearInterval(vfpsT); vframes = [];
     ST.decoder = null;
-    if (!quiet) { if (!serial) say('No device', ''); }
+    if (why && !quiet) say('Stream stopped: ' + why, 'Screenshots shown instead. <button type="button" class="btn" onclick="document.dispatchEvent(new Event(\'stream-retry\'))">▶ Stream again</button>');
+    else if (!quiet) { if (!serial) say('No device', ''); }
     document.hidden || soon();
   }
   function info2() {
@@ -260,13 +263,15 @@
       if (u8.length - pos - 17 < size) break;
       const data = u8.subarray(pos + 17, pos + 17 + size);
       pos += 17 + size;
+      slog('frame type', type, 'size', size, 'pts', pts, 'decoded?', !!ST.decoder);
       if (type === 0 && !ST.decoder && window.VideoDecoder) {    // configuration packet (SPS+PPS, AnnexB)
         const sps = (nalTypes(data).indexOf(7) >= 0);
         const first = data[(data[0] === 0 && data[1] === 0) ? (data[2] === 1 ? 3 : 4) : 0];
         const off = (data[0] === 0 && data[1] === 0) ? (data[2] === 1 ? 3 : 4) : 0;
         const codec = 'avc1.' + data[off + 1].toString(16).padStart(2, '0') + data[off + 2].toString(16).padStart(2, '0') + data[off + 3].toString(16).padStart(2, '0');
         ST.config = data;
-        ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { $('info').textContent = 'decoder: ' + e.message; stopStream(true); } });
+        slog('configuring decoder with', codec, 'annexb');
+        ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { slog('decoder error:', e.message); $('info').textContent = 'decoder: ' + e.message; stopStream('closed', true); } });
         ST.decoder.configure({ codec: codec, avc: { format: 'annexb' }, optimizeForLatency: true });
         continue;
       }
@@ -282,7 +287,8 @@
   function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
 
   function startStream() {
-    if (ST.ws || !serial) return;
+    if (ST.ws || !serial) { slog('start skipped: ws', !!ST.ws, 'serial', serial); return; }
+    slog('starting on', serial);
     scr.classList.add('hidden'); cv.classList.add('on');
     say('');
     $('stream').textContent = '■ Stop';
@@ -294,22 +300,23 @@
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') {
         let o; try { o = JSON.parse(e.data); } catch (_) { return; }
-        if (o.type === 'log') { if (o.line) { ST.logs.push(o.line); if (ST.logs.length > 60) ST.logs.shift(); } $('info').textContent = 'stream: ' + o.line.slice(0, 90); }
-        if (o.type === 'error') { ST.logs.push('ERROR: ' + o.error); showStreamLog('stream failed: ' + o.error); stopStream(true); }
-        if (o.type === 'ended') { showStreamLog('stream ended' + (o.why ? ': ' + o.why : '')); stopStream(true); }
+        if (o.type === 'log') { if (o.line) { ST.logs.push(o.line); if (ST.logs.length > 60) ST.logs.shift(); slog('server:', o.line); $('info').textContent = 'stream: ' + o.line.slice(0, 90); } }
+        if (o.type === 'error') { ST.logs.push('ERROR: ' + o.error); showStreamLog('stream failed: ' + o.error); stopStream('closed', true); }
+        if (o.type === 'ended') { showStreamLog('stream ended' + (o.why ? ': ' + o.why : '')); stopStream('closed', true); }
         return;
       }
       const b = new Uint8Array(e.data);
       if (!b.length) return;
       if (b[0] === 0) feedVideo(b.subarray(1));
     };
-    ws.onclose = (e) => { console.log('[stream] ws closed', e.code || ''); if (ST.ws === ws) stopStream(true); };
-    ws.onerror = (e) => { console.log('[stream] ws error'); };
-    ws.onopen = () => { console.log('[stream] ws open'); };
+    ws.onopen = () => { slog('ws open'); };
+    ws.onmessage = (e) => { if (typeof e.data === 'string') slog('text frame:', e.data.slice(0, 160)); };
+    ws.onclose = (e) => { slog('ws closed, code', e.code, 'was', e.type); if (ST.ws === ws) stopStream('closed', true); };
+    ws.onerror = (e) => { slog('ws error'); };
   }
-  $('stream').addEventListener('click', () => { if (ST.ws) stopStream(true); else startStream(); });
+  $('stream').addEventListener('click', () => { if (ST.ws) stopStream('closed', true); else startStream(); });
   document.addEventListener('stream-retry', () => { msg.innerHTML = ''; startStream(); });
-  $('dev').addEventListener('change', () => { if (ST.ws) stopStream(true); });
+
 
   // stream control: taps and swipes on the canvas, keys and text via scrcpy control messages
   const cvPt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * dW / r.width, y: (e.clientY - r.top) * dH / r.height }; };
@@ -353,7 +360,7 @@
 
   window.STREF = ST;                                 // debugging: the stream state from the console
   say('Connecting…', '');
-  loadStatus().then(() => frame());
+  loadStatus().then((ok) => { frame(); if (ok && ST.auto && serial && !/^ios:/.test(serial)) startStream(); });
   setInterval(() => { if (!document.hidden) loadStatus(); }, 5000);
 }
 </script>
