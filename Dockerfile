@@ -136,6 +136,7 @@ RUN if [ "$VSCODE" = 1 ]; then \
 # All modules live side by side in /usr/local/lib/claude-web; the commands that other
 # processes call (the entrypoint, the registry CLI, cb-session) are symlinked onto PATH.
 COPY scripts/*.js /usr/local/lib/claude-web/
+COPY scripts/vendor/ /usr/local/lib/claude-web/vendor/
 RUN ln -sf /usr/local/lib/claude-web/web-serve.js /usr/local/bin/claude-web-serve \
  && ln -sf /usr/local/lib/claude-web/web-registry.js /usr/local/bin/claude-web-registry \
  && ln -sf /usr/local/lib/claude-web/cb-session.js /usr/local/bin/cb-session \
