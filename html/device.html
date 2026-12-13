@@ -191,7 +191,7 @@
     const dv = new DataView(b.buffer);
     dv.setInt32(10, Math.round(x)); dv.setInt32(14, Math.round(y));
     dv.setInt32(18, dW); dv.setInt32(22, dH);
-    dv.setInt16(26, pressure);                                      // u16 fixed-point: 0xFFFF = pressed
+    dv.setUint16(26, pressure);                                     // u16 fixed-point: 0xFFFF = pressed
     dv.setInt32(28, 0); dv.setInt32(32, 0);                         // actionButton, buttons
     return b;
   }
@@ -227,6 +227,7 @@
     vframes = vframes.filter((x) => Date.now() - x < 3000);
     $('info').textContent = dW ? dW + '×' + dH + ' · ' + (vframes.length / 3).toFixed(1) + ' fps · stream' : 'stream';
   }
+  $('info').addEventListener('click', () => { if (ST.logs.length) showStreamLog('server log (last ' + ST.logs.length + ' lines)'); });
   function draw(frameData) {
     vctx.drawImage(frameData, 0, 0, dW, dH);
     vframes.push(Date.now()); info2();
