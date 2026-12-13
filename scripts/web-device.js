@@ -270,7 +270,7 @@ function scrcpyStart(serial, opts, connOpts) {
   if (!SERIAL_RE.test(serial)) return Promise.reject(new Error('bad serial'));
   let jar;
   try { jar = fs.readFileSync(SCRCPY.jar); } catch (e) { return Promise.reject(new Error('scrcpy-server jar is missing: ' + SCRCPY.jar)); }
-  const scid = crypto.randomBytes(4).toString('hex');
+  const scid = (crypto.randomBytes(4).readUInt32BE(0) & 0x7fffffff).toString(16).padStart(8, '0');   // 31-bit: Java parses it as a signed int
   const maxSize = Math.max(0, Math.min(1920, Math.round(Number(opts.maxSize) || 800)));
   const maxFps = Math.max(1, Math.min(120, Math.round(Number(opts.maxFps) || 30)));
   const bitRate = Math.max(1, Math.min(50, Math.round(Number(opts.bitRate) || 8))) * 1000000;

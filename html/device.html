@@ -109,6 +109,7 @@
 
   function frame() {
     clearTimeout(timer);
+    if (ST.ws) { timer = setTimeout(frame, 1000); return; }   // streaming: screencap would fight the encoder
     if (document.hidden || !serial || busy) { timer = setTimeout(frame, 600); return; }
     busy = true;
     const t0 = Date.now();
@@ -175,7 +176,7 @@
   // [type][size][pts][data]), ch 2: control events from the device; text frames are JSON status.
   // Control to the device (channel 1): scrcpy control messages, all big-endian.
   const cv = $('cv'), vctx = cv.getContext('2d');
-  const ST = { ws: null, vbuf: null, config: null, decoder: null };
+  const ST = { ws: null, vbuf: null, config: null, decoder: null, logs: [] };
   const AKEY = { Enter: 66, Backspace: 67, Delete: 112, Tab: 61, Escape: 111, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123 };
   let dW = 0, dH = 0, vframes = [], vfpsT = 0;
 
@@ -207,6 +208,10 @@
   }
   function ctlKeyBy(eventKey) { return AKEY[eventKey] || 0; }
 
+  function showStreamLog(title) {                    // the full server log: the stack trace survives
+    say(title, '<div style="text-align:left;white-space:pre-wrap;font:11px ui-monospace,Menlo,monospace;max-height:50vh;overflow:auto">' +
+      esc(ST.logs.join('\n')) + '</div><br><button type="button" class="btn" onclick="document.dispatchEvent(new Event(\'stream-retry\'))">▶ Retry stream</button>');
+  }
   function stopStream(quiet) {
     const ws = ST.ws;
     ST.ws = null;
@@ -288,9 +293,9 @@
     ws.onmessage = (e) => {
       if (typeof e.data === 'string') {
         let o; try { o = JSON.parse(e.data); } catch (_) { return; }
-        if (o.type === 'log' && o.line) $('info').textContent = 'stream: ' + o.line.slice(0, 80);
-        if (o.type === 'error') { $('info').textContent = 'stream: ' + o.error; stopStream(true); }
-        if (o.type === 'ended') stopStream(!!o.why);
+        if (o.type === 'log') { if (o.line) { ST.logs.push(o.line); if (ST.logs.length > 60) ST.logs.shift(); } $('info').textContent = 'stream: ' + o.line.slice(0, 90); }
+        if (o.type === 'error') { ST.logs.push('ERROR: ' + o.error); showStreamLog('stream failed: ' + o.error); stopStream(true); }
+        if (o.type === 'ended') { showStreamLog('stream ended' + (o.why ? ': ' + o.why : '')); stopStream(true); }
         return;
       }
       const b = new Uint8Array(e.data);
@@ -301,6 +306,7 @@
     ws.onerror = () => {};
   }
   $('stream').addEventListener('click', () => { if (ST.ws) stopStream(true); else startStream(); });
+  document.addEventListener('stream-retry', () => { msg.innerHTML = ''; startStream(); });
   $('dev').addEventListener('change', () => { if (ST.ws) stopStream(true); });
 
   // stream control: taps and swipes on the canvas, keys and text via scrcpy control messages
