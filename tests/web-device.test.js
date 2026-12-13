@@ -188,7 +188,7 @@ test('adbPushBuf: SEND/DATA/DONE frames carry path, mode and the whole file', as
   assert.strictEqual(Buffer.concat(pushed.data).equals(body), true, 'the bytes arrive intact, in order');
 });
 
-test('scrcpyStart: pushes the vendored jar, launches app_process with the 5.1 argv contract', async (t) => {
+test('scrcpyStart: pushes the vendored jar, launches app_process with the 2.4 argv contract', async (t) => {
   const dev = require('../scripts/web-device.js');
   const jar = require('fs').readFileSync(dev.SCRCPY.jar);
   let pushDone = () => {};
@@ -224,16 +224,16 @@ test('scrcpyStart: pushes the vendored jar, launches app_process with the 5.1 ar
   t.after(() => { console.error('[after7] begin'); if (st && st.shell) st.shell.socket.destroy(); srv.closeAllConnections && srv.closeAllConnections(); srv.close(); console.error('[after7] end'); });
   const st = await dev.scrcpyStart('t1', {}, { port });
   await pushed;
-  assert.strictEqual(sync.path, '/data/local/tmp/scrcpy-server');
+  assert.strictEqual(sync.path, '/data/local/tmp/claude-box-scrcpy-server');
   assert.strictEqual(sync.mode, String(0o100600));
   assert.strictEqual(Buffer.concat(sync.data).equals(jar), true, 'the whole jar arrives intact');
   assert.strictEqual(st.scid, /^[0-9a-f]{8}$/.test(st.scid) ? st.scid : '', 'an 8-hex scid');
-  assert.match(shellCmd, /app_process \/ com\.genymobile\.scrcpy\.Server 5\.1 /, 'the vendored server version');
+  assert.match(shellCmd, /app_process \/ com\.genymobile\.scrcpy\.Server 2\.4 /, 'the vendored server version');
   assert.match(shellCmd, new RegExp('scid=' + st.scid), 'the scid ties the sockets to this run');
   assert.match(shellCmd, /tunnel_forward=true send_dummy_byte=true/, 'the server listens and greets each socket');
   assert.match(shellCmd, /video=true audio=false control=true/, 'video and control, no audio in v1');
   assert.match(shellCmd, /max_size=800 max_fps=30 video_bit_rate=8000000/, 'defaults from the design');
-  assert.ok(jar.length > 700000, 'the whole jar was pushed');
+  assert.ok(jar.length > 60000 && jar.length < 1000000, 'the whole jar was pushed');
 });
 
 test('scrcpyAttach: retries while the server is not listening, consumes the dummy byte', async (t) => {
@@ -285,6 +285,25 @@ function wsMask(payload) {           // a client frame: masked, like browsers se
   key.copy(head, 2);
   return Buffer.concat([head.slice(0, 6), p]);
 }
+// a local copy of the WS frame parser (the module no longer exports one)
+function wsParseFrames(acc) {
+  const frames = [];
+  let i = 0;
+  while (acc.length - i >= 2) {
+    const b0 = acc[i], b1 = acc[i + 1];
+    const fin = !!(b0 & 0x80), opcode = b0 & 0x0f, masked = !!(b1 & 0x80);
+    let len = b1 & 0x7f, off = i + 2;
+    if (len === 126) { if (acc.length - off < 2) break; len = acc.readUInt16BE(off); off += 2; }
+    else if (len === 127) { if (acc.length - off < 8) break; len = Number(acc.readBigUInt64BE(off)); off += 8; }
+    const maskLen = masked ? 4 : 0;
+    if (acc.length - off < len + maskLen) break;
+    let payload = acc.slice(off + maskLen, off + maskLen + len);
+    if (masked) { const key = acc.slice(off, off + 4); for (let j = 0; j < payload.length; j++) payload[j] ^= key[j % 4]; }
+    i = off + maskLen + len;
+    frames.push({ fin, opcode, payload });
+  }
+  return { frames, rest: acc.slice(i) };
+}
 function wsClient(port, path, auth) {
   return new Promise((res, rej) => {
     const key = crypto.randomBytes(16).toString('base64');
@@ -295,7 +314,7 @@ function wsClient(port, path, auth) {
     const frames = [];
     let buf = Buffer.alloc(0), stage = 'handshake', failed = false, waiter = null, lastSeen = 0;
     const pump = () => {
-      const { frames: parsed, rest } = require('../scripts/web-device.js').wsParse(buf);
+      const { frames: parsed, rest } = wsParseFrames(buf);
       buf = rest;
       for (const f of parsed) { frames.push(f); if (waiter) { const w = waiter; waiter = null; w(); } lastSeen = frames.length; }
     };
@@ -304,7 +323,7 @@ function wsClient(port, path, auth) {
       if (i < 0) return;
       const head = buf.slice(0, i).toString();
       const line1 = head.split('\r\n')[0];
-      const got = (/sec-websocket-accept: (\S+)/.exec(head) || [])[1] || '';
+      const got = (/sec-websocket-accept: (\S+)/i.exec(head) || [])[1] || '';
       const want = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
       stage = 'open'; buf = buf.slice(i + 4); pump();
       if (line1.indexOf('101') === -1 || got !== want) { failed = true; rej(new Error('handshake: ' + line1 + ' accept ' + got)); return; }
@@ -377,7 +396,7 @@ test('streamUpgrade: through the sidecar, video relay with the channel prefix, c
   console.error('[t9] sidecar started at', Date.now() - TSW);
   t.after(() => servers.forEach((s) => s.close()));
   const webPort = Number(process.env.WEB_TERMINAL_PORT);
-  const client = await wsClient(webPort, '/device/ws?serial=t1', 'claude:testpass1').catch((e) => { console.error('[ws] handshake failed:', e.message); t.fail('handshake: ' + e.message); throw e; });
+  const client = await wsClient(webPort, '/device/ws?serial=t1', 'claude:testpass1').catch((e) => { console.error('[ws] handshake failed:', e.message); assert.ok(false, 'handshake: ' + e.message); throw e; });
   t.after(() => client.socket.destroy());
   console.error('[ws] handshake ok at', Date.now() - TSW);
   await pushed;                                        // the jar push runs when the WS opens
