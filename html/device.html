@@ -303,8 +303,9 @@
       if (!b.length) return;
       if (b[0] === 0) feedVideo(b.subarray(1));
     };
-    ws.onclose = () => { if (ST.ws === ws) stopStream(true); };
-    ws.onerror = () => {};
+    ws.onclose = (e) => { console.log('[stream] ws closed', e.code || ''); if (ST.ws === ws) stopStream(true); };
+    ws.onerror = (e) => { console.log('[stream] ws error'); };
+    ws.onopen = () => { console.log('[stream] ws open'); };
   }
   $('stream').addEventListener('click', () => { if (ST.ws) stopStream(true); else startStream(); });
   document.addEventListener('stream-retry', () => { msg.innerHTML = ''; startStream(); });
@@ -350,6 +351,7 @@
     post({ type: 'key', key: b.dataset.key });
   }));
 
+  window.STREF = ST;                                 // debugging: the stream state from the console
   say('Connecting…', '');
   loadStatus().then(() => frame());
   setInterval(() => { if (!document.hidden) loadStatus(); }, 5000);
