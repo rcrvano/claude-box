@@ -143,7 +143,7 @@ try {
 let kb = null;        // the knowledge base: what past sessions show about how the owner works (web-kb.js)
 try {
   kb = require(process.env.WEB_KB_MODULE || './web-kb.js');
-  if (chat && chat.getSdk) kb.init({ getSdk: chat.getSdk, wire, titleFor: (sid) => {
+  if (chat && chat.getSdk) kb.init({ getSdk: chat.getSdk, wire, bgModel, titleFor: (sid) => {
     const r = registry.list().find((x) => x.claudeSessionId === sid);
     return r ? { title: r.title || r.name || '', token: r.token } : null;
   } });

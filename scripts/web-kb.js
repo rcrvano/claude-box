@@ -27,6 +27,7 @@ const DIR = process.env.WEB_KB_DIR || path.join(HOME, '.claude', 'knowledge');
 const FILE = path.join(DIR, 'kb.json');
 const PROJECTS = process.env.WEB_KB_PROJECTS || path.join(HOME, '.claude', 'projects');
 const MODEL = process.env.WEB_KB_MODEL || 'claude-sonnet-5-5';
+let bgModelFn = null;                 // the box's default model + provider env (web-sidecar.js)
 const HOUR = Math.max(0, Math.min(23, parseInt(process.env.WEB_KB_HOUR || '3', 10) || 0));
 const TZ = process.env.HOST_TZ || process.env.TZ || 'UTC';
 const ENABLED = process.env.WEB_KB !== '0';
@@ -314,12 +315,16 @@ function prompt(chunk) {
 async function callModel(chunk, runId) {
   const sdk = deps && await deps.getSdk();
   if (!sdk) throw new Error('Agent SDK not loaded');
+  const bg = bgModelFn ? bgModelFn() : null;
+  const model = bg ? bg.model : MODEL;              // the box's default (e.g. the owner's GLM) — the
+  // Claude account API rejects runs from this hosting network (403), the provider models keep working
   const env = Object.assign({}, process.env, { CLAUDE_WEB_CHAT: '1' });
   delete env.WEB_TERMINAL_PASSWORD; delete env.NGROK_AUTHTOKEN;
+  if (bg) Object.assign(env, bg.env);
   const deny = { behavior: 'deny', message: 'No tools in this run.' };
   const rec = deps.wire ? await deps.wire.begin('kb', 'Knowledge base: run ' + runId + ', ' + chunk.labels.length + ' sessions', env, {}) : { id: null, env, finish() {} };
   const q = sdk.query({ prompt: prompt(chunk), options: {
-    cwd: HOME, model: MODEL, persistSession: false, maxTurns: 3, permissionMode: 'default', env: rec.env,
+    cwd: HOME, model: model, persistSession: false, maxTurns: 3, permissionMode: 'default', env: rec.env,
     settingSources: [], mcpServers: {}, strictMcpConfig: true,      // no user settings, hooks or connectors
     disallowedTools: ['Bash', 'Read', 'Grep', 'Glob', 'Write', 'Edit', 'NotebookEdit', 'Agent', 'Task', 'WebFetch', 'WebSearch',
       'Workflow', 'CronCreate', 'CronDelete', 'RemoteTrigger', 'PushNotification', 'SendMessage', 'ScheduleWakeup', 'Skill', 'TodoWrite'],
@@ -522,7 +527,7 @@ function nextRun() {
 function get() {
   const p = pending();
   return {
-    enabled: ENABLED && !!deps, model: MODEL, tz: TZ, hour: HOUR, next: nextRun(), running: !!busy, progress,
+    enabled: ENABLED && !!deps, model: kbModel(), tz: TZ, hour: HOUR, next: nextRun(), running: !!busy, progress,
     pending: p.length, perRun: SESSIONS_PER_RUN, topics: TOPICS,
     entries: state.entries.slice().sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated)).map((e) => Object.assign({}, e, {
       evidence: e.evidence.map((x) => { const m = deps && deps.titleFor && deps.titleFor(x.sid); return Object.assign({}, x, m ? { token: m.token, title: m.title || x.title } : {}); }),
@@ -565,8 +570,13 @@ function search(entries, q, limit) {
 }
 
 let timer = null;
+function kbModel() {
+  if (process.env.WEB_KB_MODEL) return process.env.WEB_KB_MODEL;
+  return bgModelFn ? (bgModelFn() || {}).model || MODEL : MODEL;
+}
 function init(d) {
   deps = d;
+  bgModelFn = d && d.bgModel ? d.bgModel : null;
   writeFiles();
   if (ENABLED && !timer) { timer = setInterval(tick, 60000); if (timer.unref) timer.unref(); setTimeout(tick, 30000).unref(); }
 }
