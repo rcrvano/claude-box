@@ -98,7 +98,8 @@ function ios(method, p, body, opts) {
   return new Promise((resolve, reject) => {
     const u = new URL(p, IOS_URL), data = body ? JSON.stringify(body) : null;
     const req = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method,
-      headers: { 'x-cb-ios-token': token, 'content-type': 'application/json' } }, (res) => {
+      // content-length, not chunked: the helper (python http.server) reads exactly that many bytes
+      headers: { 'x-cb-ios-token': token, 'content-type': 'application/json', 'content-length': data ? Buffer.byteLength(data) : 0 } }, (res) => {
       const chunks = [];
       res.on('data', (d) => chunks.push(d));
       res.on('end', () => {

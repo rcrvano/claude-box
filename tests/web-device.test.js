@@ -85,6 +85,7 @@ test('iOS: simulators come from the Mac helper with the box token; screens and t
     let b = ''; req.on('data', (d) => { b += d; });
     req.on('end', () => {
       got.push([req.method, req.url, req.headers['x-cb-ios-token'], b && JSON.parse(b)]);
+      if (b) assert.strictEqual(+req.headers['content-length'], Buffer.byteLength(b), 'the helper needs content-length');
       if (req.headers['x-cb-ios-token'] !== 'T') { res.writeHead(401); res.end('{"error":"token required"}'); return; }
       if (req.url === '/status') { res.end(JSON.stringify({ xcode: '/x', runtimes: ['iOS 26.0'], axe: false,
         devices: [{ udid: 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE', name: 'claude-box', state: 'booted', runtime: 'iOS 26.0' }] })); return; }

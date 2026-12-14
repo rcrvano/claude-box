@@ -88,6 +88,7 @@
       sel.value = serial; sel.disabled = devs.length < 2;
       platform();
       const sims = (s.devices || []).filter((d) => d.platform === 'ios' && d.state !== 'device');
+      const own = sims.find((d) => /^claude-box /.test(d.model || ''));   // the box's own iPhone; created on boot when missing
       const hints = (s.iosHints || []).map((h) => '<br>' + esc(h)).join('');
       if (!s.enabled) say('No devices', 'Start the box with <code>./claude-box --android</code> (the Android emulator) or <code>./claude-box --ios</code> (the iOS Simulator, on a Mac).');
       else if (!serial) {
@@ -95,11 +96,11 @@
         if (s.android && s.error) sub += 'Android: no adb server at <code>' + esc(s.host || '') + '</code>: run <code>./claude-box --android</code> on the host again.<br>';
         else if (s.android) sub += (s.devices || []).some((d) => d.platform === 'android') ? 'Android: a device is there but not ready (booting, or USB debugging not allowed yet).<br>' : 'Android: the emulator is starting (a minute on the first boot), or none runs.<br>';
         if (s.ios && s.iosError) sub += 'iOS: ' + esc(s.iosError) + '<br>';
-        else if (s.ios && sims.length) sub += 'iOS: <button type="button" id="boot">Start the iPhone simulator</button> (' + esc(sims[0].model) + ')<br>';
+        else if (s.ios) sub += 'iOS: <button type="button" id="boot">Start the iPhone simulator</button> (' + esc(own ? own.model : 'a new "claude-box" iPhone') + ')<br>';
         say(t, sub + hints);
         const b = $('boot');
         if (b) b.onclick = () => { b.disabled = true; b.textContent = 'Booting… (up to a minute)';
-          fetch('boot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serial: sims[0].serial }) })
+          fetch('boot', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serial: own ? own.serial : '' }) })
             .then((r) => r.json()).then((x) => { if (x.error) throw new Error(x.error); return loadStatus(); }).then(soon)
             .catch((e) => { b.disabled = false; b.textContent = 'Start the iPhone simulator'; $('info').textContent = e.message; }); };
       }

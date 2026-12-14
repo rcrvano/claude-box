@@ -45,7 +45,7 @@ def devices():
         ver = rt.rsplit('.', 1)[-1].replace('iOS-', '').replace('-', '.')
         for d in lst:
             out.append({'udid': d['udid'], 'name': d['name'], 'state': d['state'].lower(), 'runtime': 'iOS ' + ver})
-    out.sort(key=lambda d: (d['state'] != 'booted', d['name'] != SIM_NAME, d['name']))
+    out.sort(key=lambda d: (d['state'] != 'booted', d['name'] != SIM_NAME, 'iPhone' not in d['name'], d['name']))
     return out
 
 
