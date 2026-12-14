@@ -285,7 +285,16 @@ function scrcpyStart(serial, opts, connOpts) {
   // stale artifacts from ws-scrcpy (its jar was pushed to this directory and its dalvik-cache
   // lives there too): wipe them so the fresh jar is what app_process actually loads, then verify
   // what landed — a stale odex with no file would still "run" and report a wrong version
-  const prep = adbRaw(serial, 'shell:rm -f /data/local/tmp/scrcpy-server /data/local/tmp/scrcpy-server.jar; rm -rf /data/local/tmp/dalvik-cache', Object.assign({ timeout: 15000 }, connOpts)).catch(() => {});
+  // wait for the rm to finish (the shell closes its connection) before the push, and never leave
+  // its socket open: at most 3 s, then it is closed by us
+  const prep = adbRaw(serial, 'shell:rm -f /data/local/tmp/scrcpy-server /data/local/tmp/scrcpy-server.jar; rm -rf /data/local/tmp/dalvik-cache', Object.assign({ timeout: 15000 }, connOpts))
+    .then((rm) => new Promise((done) => {
+      const sock = rm && rm.socket;
+      if (!sock || sock.destroyed) { done(); return; }
+      const t = setTimeout(() => { sock.destroy(); done(); }, 3000);
+      if (t.unref) t.unref();
+      sock.on('close', () => { clearTimeout(t); done(); });
+    })).catch(() => {});
   return prep.then(() => adbPushBuf(serial, jar, SCRCPY.remote, Object.assign({ mode: 0o100600 }, connOpts)).then(() =>
     adbRaw(serial, 'shell:md5sum ' + SCRCPY.remote, Object.assign({ timeout: 15000 }, connOpts)).then((md5sock) =>
       new Promise((resolve, reject) => {

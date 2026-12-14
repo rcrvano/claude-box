@@ -195,7 +195,10 @@ function writeGuide(dir, meta) {
     '- Every repository has its own CLAUDE.md, .claude/ settings and skills. Inside a repository follow its rules, not another repository\'s.',
     '- Commit, push and open the pull request in each repository separately, on the task\'s branch.',
     '- Other tasks may work on the same repositories at the same time in their own folders; do not touch them.',
-    '- To work on another repository, ask the user to add it to the task: the task row "⋯" menu > Add repo, then type the repo name, owner/name or a git URL. It appears here as a new folder on the task branch.', '');
+    '- To work on another repository, ask the user to add it to the task: the task row "⋯" menu > Add repo, then type the repo name, owner/name or a git URL. It appears here as a new folder on the task branch.', '',
+    'Tools of this box (the claude-box MCP server):',
+    '- Credentials: when the work needs a token, a password, a kubeconfig or an .env file (to run tests, reach a database or an environment), call vault_list first: the Vault holds the owner\'s keys and env files, with what each is for (never the values). Ask for one with vault_request {name, reason, path}: the owner allows it in the web UI and the box writes it to the path. Do not print, paste or commit what it writes. Ask the user to paste a secret only when the Vault has nothing that fits.',
+    '- How things are done here: kb_search / kb_read look up the knowledge base learned from the owner\'s past sessions: how tasks go end to end, the environments (dev, stage, prod) and how they are reached, how things are deployed and released, how production is monitored and investigated, how things are tested, facts about the projects, and how the owner writes and answers people. Look it up at the start of this task, before working with an environment, deploying or touching production, before drafting anything the owner will send, and whenever you would otherwise guess or ask how something is done. The owner\'s instructions in the session win; check a fact before relying on it for anything risky.', '');
   try { fs.writeFileSync(f, lines.join('\n')); } catch (_) {}
 }
 
@@ -384,8 +387,13 @@ async function syncBases() {
   } finally { syncing = false; }
 }
 let syncTimer = null;
+// every generated task guide again, so tasks made before a change of the template get it too
+function refreshGuides() {
+  for (const d of taskDirs()) { const m = readMeta(d); if (m) writeGuide(d, m); }
+}
 function startSync() {
   if (syncTimer) return;
+  try { refreshGuides(); } catch (_) {}
   const first = setTimeout(() => syncBases().catch(() => {}), 60000);
   if (first.unref) first.unref();
   syncTimer = setInterval(() => syncBases().catch(() => {}), SYNC_MIN * 60000);
@@ -398,4 +406,4 @@ function taskRepoDirs(cwd) {
   return (meta.repos || []).map((r) => path.join(cwd, r.name)).filter((d) => isRepo(d));
 }
 
-module.exports = { syncBases, startSync, taskRepoDirs, isWorktree, list, open, archive, reopen, addRepos, refresh, forget, addRepo, slugify, remoteId, repoRef, ensureBase, TASKS, REPOS };
+module.exports = { refreshGuides, syncBases, startSync, taskRepoDirs, isWorktree, list, open, archive, reopen, addRepos, refresh, forget, addRepo, slugify, remoteId, repoRef, ensureBase, TASKS, REPOS };

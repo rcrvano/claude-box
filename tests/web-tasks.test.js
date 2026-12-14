@@ -60,6 +60,12 @@ test('lifecycle: base repo, open, commit, archive, reopen, forget', async () => 
   const guide = fs.readFileSync(path.join(t.path, 'CLAUDE.md'), 'utf8');
   assert.match(guide, /`api\/`: repository api, branch `feature\/PROJ-123`/);
   assert.match(guide, /never edit, commit or check out branches there/);
+  assert.match(guide, /call vault_list first[\s\S]*vault_request/, 'the guide points at the Vault for credentials');
+  assert.match(guide, /kb_search \/ kb_read[\s\S]*environments \(dev, stage, prod\)[\s\S]*deploying or touching production/, 'and at the knowledge base, for more than drafts');
+  // a guide written by an older template is brought up to date on start; a hand-written one is left alone
+  fs.writeFileSync(path.join(t.path, 'CLAUDE.md'), guide.split('Tools of this box')[0]);
+  tasks.refreshGuides();
+  assert.match(fs.readFileSync(path.join(t.path, 'CLAUDE.md'), 'utf8'), /vault_list/);
   assert.deepStrictEqual(tasks.taskRepoDirs(t.path), [clone]);           // the session's extra directories
   assert.deepStrictEqual(tasks.taskRepoDirs(path.join(t.path, 'api')), []);
 

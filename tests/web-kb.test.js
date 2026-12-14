@@ -99,3 +99,22 @@ test('the box MCP answers kb_search / kb_read from the same file', () => {
   assert.match(out[0].result.content[0].text, /Run both suites/);
   assert.match(out[1].result.content[0].text, /Testing and checks[\s\S]*k1: Run both suites/);
 });
+
+test('environments and deploys are captured, secrets are masked before the model', () => {
+  const d = kb.digestLines([
+    user('deploy it to stage'),
+    asst([{ type: 'tool_use', id: 'd1', name: 'Bash', input: { command: 'kubectl -n api-stage rollout status deploy/api' } },
+      { type: 'tool_use', id: 'd2', name: 'Bash', input: { command: 'gh workflow run deploy.yml -f env=stage' } },
+      { type: 'tool_use', id: 'd3', name: 'Bash', input: { command: 'curl -H "Authorization: Bearer abcdefghijklmnop1234" https://api.example.com/health' } },
+      { type: 'tool_use', id: 'd4', name: 'Bash', input: { command: 'psql postgres://app:hunter2secret@db.example.com/app -c "select 1"' } }]),
+    user('ok, the token is ghp_abcdefghijklmnopqrstuvwxyz0123456789 and password=hunter2 for later'),
+    asst([{ type: 'text', text: 'Rolled out to stage through the deploy workflow; health is green on the dashboard.' }]),
+  ]);
+  const t = d.text;
+  assert.match(t, /RAN: kubectl -n api-stage rollout status/);
+  assert.match(t, /RAN: gh workflow run deploy\.yml -f env=stage/);
+  assert.match(t, /CLAUDE \(last message\): Rolled out to stage/, 'the closing report is kept');
+  assert.doesNotMatch(t, /ghp_abc|hunter2|abcdefghijklmnop1234/, 'secrets never reach the model');
+  assert.match(t, /Bearer \[secret\]/); assert.match(t, /postgres:\/\/app:\[secret\]@db\.example\.com/);
+  assert.ok(kb.TOPICS.environments && kb.TOPICS.deploy && kb.TOPICS.operations);
+});

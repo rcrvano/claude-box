@@ -335,7 +335,9 @@ function wsClient(port, path, auth) {
   });
 }
 
-test('streamUpgrade: through the sidecar, video relay with the channel prefix, control to the device', { timeout: 25000 }, async (t) => {
+// the stream relay needs the ws module, which only the box image has (/opt/claude-web-chat): skip on a bare host
+const HAS_WS = (() => { for (const m of ['/opt/claude-web-chat/node_modules/ws', 'ws']) { try { require.resolve(m); return true; } catch (_) {} } return false; })();
+test('streamUpgrade: through the sidecar, video relay with the channel prefix, control to the device', { timeout: 25000, skip: !HAS_WS && 'needs the ws module (in the box image)' }, async (t) => {
   const TSW = Date.now(); console.error('[t9] start');
   process.env.WEB_ANDROID = '1';
   process.env.WEB_TERMINAL_PORT = String(21000 + Math.floor(Math.random() * 20000));

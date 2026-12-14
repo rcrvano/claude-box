@@ -83,15 +83,18 @@ const TOOLS = [{
   },
 }, {
   name: 'kb_search',
-  description: 'Search the owner\'s knowledge base: habits learned from their past sessions — how they write Slack ' +
-    'messages, Jira comments and PR text, answer people, solve tasks, test, handle tricky situations, and facts about ' +
-    'their projects. Use it before drafting anything the owner will send or answering on their behalf, and when ' +
-    'choosing how to approach or verify a task. Observed habits, not orders: the owner\'s instructions win.',
+  description: 'Search the owner\'s knowledge base, learned from their past sessions: how tasks go end to end, the ' +
+    'environments (dev, stage, prod) and how they are reached, how things are deployed and released, how production ' +
+    'is monitored and investigated, how things are tested, facts about their projects, how they write and answer ' +
+    'people. Use it at the start of a task, before working with an environment, deploying or touching production, ' +
+    'before drafting anything the owner will send, and whenever you would otherwise guess or ask how things are done ' +
+    'here. Learned, not authoritative: the owner\'s instructions win; check a fact before relying on it for anything risky.',
   inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to look for, e.g. "slack reply to a colleague" or "testing before merge".' } }, required: ['query'] },
 }, {
   name: 'kb_read',
-  description: 'Read the owner\'s knowledge base: one entry by id (e.g. "k12"), every entry of a topic (writing, replies, ' +
-    'tasks, testing, conflicts, workflow, projects), or with no arguments the index of all entries.',
+  description: 'Read the owner\'s knowledge base: one entry by id (e.g. "k12"), every entry of a topic (tasks, ' +
+    'environments, deploy, operations, testing, projects, writing, replies, conflicts, workflow), or with no arguments ' +
+    'the index of all entries.',
   inputSchema: { type: 'object', properties: { id: { type: 'string' }, topic: { type: 'string' } } },
 }];
 

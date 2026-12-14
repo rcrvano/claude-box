@@ -156,9 +156,11 @@ elsewhere (EAS, CI) and `ios install` it.
 the host's time zone (or when the box is next up, if it was off), the box reads the sessions with new activity
 and keeps only what shows you: your messages, with Claude's message just before each (so a correction reads as
 one), your answers to Claude's questions, what went out to Slack, Jira and GitHub, and the checks that ran.
-Tool results (other people's text, files, web pages) are left out. A model run with no tools turns that into
-short entries: how you write per channel, answer people, solve tasks, test, handle tricky situations, what you
-expect from Claude, facts about your projects; each cites the sessions it comes from, and a new one stays a
+Tool results (other people's text, files, web pages) are left out, and obvious secrets (tokens, passwords,
+keys) are masked before anything reaches the model. A model run with no tools turns that into
+short entries: how tasks go end to end, the environments (dev, stage, prod) and how they are reached, how
+things are deployed and released, how production is monitored and investigated, how things are tested, facts
+about your projects, how you write per channel and answer people, what you expect from Claude; each cites the sessions it comes from, and a new one stays a
 candidate until two sessions back it. Sessions get a short note in their system prompt and look entries up
 with the `kb_search` / `kb_read` tools of the box's MCP server. In the view you search, pin, edit or delete
 entries (a pinned or edited entry is never rewritten, a deleted one is not added back) and start a run by
