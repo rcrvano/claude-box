@@ -152,6 +152,19 @@ devices`, `boot`, `screenshot`, `tap`, `swipe`, `text`, `key`, `ui`, `openurl`, 
 in the box). Native builds (`expo run:ios`, `xcodebuild`) need macOS, so build the simulator `.app`
 elsewhere (EAS, CI) and `ios install` it.
 
+**Knowledge base** (📚 in the sidebar): how you work, learned from your own sessions. Every night at 03:00 in
+the host's time zone (or when the box is next up, if it was off), the box reads the sessions with new activity
+and keeps only what shows you: your messages, with Claude's message just before each (so a correction reads as
+one), your answers to Claude's questions, what went out to Slack, Jira and GitHub, and the checks that ran.
+Tool results (other people's text, files, web pages) are left out. A model run with no tools turns that into
+short entries: how you write per channel, answer people, solve tasks, test, handle tricky situations, what you
+expect from Claude, facts about your projects; each cites the sessions it comes from, and a new one stays a
+candidate until two sessions back it. Sessions get a short note in their system prompt and look entries up
+with the `kb_search` / `kb_read` tools of the box's MCP server. In the view you search, pin, edit or delete
+entries (a pinned or edited entry is never rewritten, a deleted one is not added back) and start a run by
+hand. Everything stays in `~/.claude/knowledge/` in the box's home. `WEB_KB=0` turns it off; `WEB_KB_MODEL`,
+`WEB_KB_HOUR` and `WEB_KB_SESSIONS` (sessions per run, 40) tune it.
+
 **Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message

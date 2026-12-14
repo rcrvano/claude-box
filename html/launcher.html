@@ -129,6 +129,37 @@
   .row .nm small.ib{display:block;font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
   .row.wait .nm small.ib,.row .nm small.ib.needs{color:var(--needs)}
   .row .nm small.ib.problem{color:var(--err)}
+  #kbv{position:absolute;inset:0;z-index:4;overflow:auto;background:var(--paper);display:none}
+  #kbv.on{display:block}
+  #kbv .kin{max-width:880px;margin:0 auto;padding:16px 24px 40px;display:flex;flex-direction:column;gap:10px}
+  #kbv .ktop{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--slate);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  #kbv .ktop .kst{flex:1;min-width:240px;line-height:1.6} #kbv .ktop b{color:var(--ink)}
+  #kbv .ktop .kerr{color:var(--bad)}
+  #kbv .kbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #kbv .kbar input{flex:1;min-width:200px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font:13px var(--sans);background:var(--panel);color:var(--ink)}
+  #kbv .chips{display:flex;gap:6px;flex-wrap:wrap}
+  #kbv .chip{font:600 12px var(--sans);border-radius:999px;padding:5px 11px;border:1px solid var(--line);background:var(--panel);color:var(--slate);cursor:pointer}
+  #kbv .chip.on{background:var(--ink);border-color:var(--ink);color:var(--panel)} #kbv .chip i{font-style:normal;opacity:.6;margin-left:4px}
+  #kbv .ksec{font:600 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:10px 2px 0}
+  #kbv .kcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  #kbv .kcard.cand{border-style:dashed} #kbv .kcard.new{box-shadow:inset 3px 0 0 var(--iris)}
+  #kbv .kh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap} #kbv .kh b{font:600 14px var(--sans);color:var(--ink);flex:1;min-width:200px}
+  #kbv .ktag{font:600 11px var(--sans);color:var(--slate);background:var(--hover);border-radius:6px;padding:2px 7px}
+  #kbv .ktag.c{color:#9a6700;background:rgba(212,167,44,.15)} #kbv .ktag.p{color:var(--iris)}
+  #kbv .kb{font-size:13.5px;line-height:1.55;color:var(--body);margin-top:6px} #kbv .kb p{margin:.3em 0}
+  #kbv details.kev{margin-top:6px;font-size:12.5px;color:var(--slate)} #kbv details.kev summary{cursor:pointer;color:var(--mute)}
+  #kbv .kev div{padding:4px 0 4px 10px;border-left:2px solid var(--line);margin:4px 0} #kbv .kev q{font-style:italic}
+  #kbv .kev a{color:var(--iris);cursor:pointer;text-decoration:none;margin-left:6px}
+  #kbv .kacts{display:flex;gap:4px;margin-top:8px} #kbv .kacts .sp{flex:1}
+  #kbv .lnk{border:0;background:none;color:var(--slate);font:600 12px var(--sans);cursor:pointer;padding:4px 7px;border-radius:6px}
+  #kbv .lnk:hover{background:var(--hover);color:var(--ink)} #kbv .lnk.del:hover{color:var(--bad);background:var(--bad-bg)}
+  #kbv .kedit{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+  #kbv .kedit input,#kbv .kedit select,#kbv .kedit textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:13px var(--sans);background:var(--paper);color:var(--ink)}
+  #kbv .kedit textarea{min-height:110px;resize:vertical;font:13px/1.5 var(--sans)}
+  #kbv .kempty{padding:36px 10px;text-align:center;color:var(--mute);line-height:1.6}
+  #kbv details.klog{margin-top:14px;font-size:12.5px;color:var(--slate)} #kbv details.klog summary{cursor:pointer;color:var(--mute)}
+  #kbv details.klog div{font:12px var(--mono);padding:4px 0;border-bottom:1px solid var(--line)}
+  @media (max-width:760px){ #kbv .kin{padding:12px 12px 32px} }
   #inboxv{position:absolute;inset:0;z-index:4;overflow:auto;background:var(--paper);display:none}
   #inboxv.on{display:block}
   #inboxv .iin{max-width:860px;margin:0 auto;padding:16px 24px 40px;display:flex;flex-direction:column;gap:10px}
@@ -1457,6 +1488,7 @@
   <button id="termbtn" class="navbtn" type="button" title="bash in the container (gh auth login, git, …)"><span class="ico" style="font:600 12px var(--mono)">&gt;_</span>Terminal</button>
   <button id="inboxbtn" class="navbtn" type="button" title="Sessions that need a look: questions, permissions, problems, finished work"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg></span>Inbox<span class="ibadge hidden" id="ibadge"></span></button>
   <button id="vaultbtn" class="navbtn" type="button" title="Vault: your keys, tokens and env files; sessions ask, you allow"><span class="ico">🔐</span>Vault<span class="vbadge hidden" id="vaultn"></span></button>
+  <button id="kbbtn" class="navbtn" type="button" title="Knowledge base: how you work, learned nightly from your sessions; sessions look it up"><span class="ico">📚</span>Knowledge base</button>
   <button id="sshbtn" class="navbtn hidden" type="button" title="git signs commits with an ssh key that has a passphrase: unlock it once for every session until the box restarts"><span class="ico">🔑</span>Unlock signing key</button>
   <div class="searchbox">
     <span class="ico">⌕</span><input id="q" type="text" placeholder="Search history" autocomplete="off" title="Type and press Enter: sessions, folders and history (Cmd+K)">
@@ -1589,6 +1621,7 @@
   <div id="ctxbar" class="hidden" aria-label="This session's pull requests, Slack threads and Jira issues"></div>
   <div id="views">
     <div id="inboxv"><div class="iin" id="ibody"></div></div>
+    <div id="kbv"><div class="kin" id="kbbody"></div></div>
     <div id="prv"></div>
     <div id="blank"><div class="inner">
       <div class="fhead"><h2>Workspace</h2><span class="root" id="wsroot"></span></div>
@@ -1872,6 +1905,7 @@ function archRows(rows){ ARCH_ROWS=(rows||[]).filter(function(s){ return s.archi
 
 var ROWS=[], BYTOK={};
 var PANES={};          // key (token, or "new-N" until Claude reports the session) -> pane
+var KB={open:false, data:null, topic:'all', q:'', edit:null, err:'', timer:null};   // Knowledge base view state
 var INBOX={open:false, data:null, by:{}, filter:'all', reply:{}, busy:{}, err:{}, timer:null, sig:''};   // Inbox view state (see the Inbox section)
 var ACTIVE=null;       // active pane key; null -> the "new session" page
 var CHAT_ON=false;     // web chat available on the server
@@ -2313,6 +2347,7 @@ function sendNow(p, t, files, voiced){
 function activate(key){
   var p=PANES[key]; if(!p) return;
   if(INBOX.open) closeInbox(true);
+  if(KB.open) closeKb(true);
   if(VOICE.active && VOICE.active!==p) VOICE.stop(true);
   var switched=ACTIVE!==key;
   ACTIVE=key; p.used=Date.now();
@@ -2508,7 +2543,7 @@ function ctxRender(){
   var items=(p && p.mode==='chat'||p && p.token) ? (p.ctx||[]) : [];
   var hid=p?ctxHidden(p):{};
   items=items.filter(function(it){ return !hid[it.key] && it.url; });
-  if(!p || !items.length || INBOX.open){ bar.classList.add('hidden'); bar.innerHTML=''; bar.dataset.sig=''; return; }
+  if(!p || !items.length || INBOX.open || KB.open){ bar.classList.add('hidden'); bar.innerHTML=''; bar.dataset.sig=''; return; }
   var by={pr:[], slack:[], jira:[]}; items.forEach(function(it){ if(by[it.kind]) by[it.kind].push(it); });
   // PRs by how much they want attention: changes requested -> review needed -> failed CI -> other
   // open -> drafts -> merged/closed last. Newer first inside a class.
@@ -2626,6 +2661,7 @@ function openShell(dir){
 function showBlank(){
   if(VOICE.active) VOICE.stop(true);
   if(INBOX.open) closeInbox(true);
+  if(KB.open) closeKb(true);
   ACTIVE=null; Object.keys(PANES).forEach(function(k){ var q=PANES[k];
     if(q.el) q.el.classList.remove('on'); if(q.iframe) q.iframe.classList.remove('on'); });
   if(BCLIP) BCLIP.classList.add('hidden');
@@ -5104,6 +5140,7 @@ instLoad(); instRender();
 function renderTop(){
   var p=PANES[ACTIVE], ttl=$('ttl'), pop=$('popout'), seg=$('modeseg');
   ctxRender();
+  if(KB.open){ ttl.textContent='Knowledge base'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Knowledge base · claude-box'; return; }
   if(INBOX.open){ ttl.textContent='Inbox'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Inbox · claude-box'; return; }
   if(!p){ ttl.textContent='Workspace'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='claude-box'; return; }
   if(p.shell){
@@ -5218,6 +5255,105 @@ function group(id, label, tip, arr, defClosed, catId, total){
   return h;
 }
 
+// ---------- Knowledge base (scripts/web-kb.js) ----------
+// What past sessions show about how the owner works, rebuilt nightly. The owner reads, pins, edits
+// and deletes entries here; a pinned or edited entry is never rewritten by a run.
+function kbLoad(){
+  return fetch('kb').then(function(r){ return r.ok?r.json():null; }).then(function(d){
+    if(!d) return; KB.data=d; if(KB.open && !KB.edit) renderKb();
+  }).catch(function(){});
+}
+function kbPoll(){ clearTimeout(KB.timer); if(!KB.open) return; KB.timer=setTimeout(function(){ kbLoad().then(kbPoll); }, KB.data&&KB.data.running?3000:20000); }
+function openKb(){
+  if(VOICE.active) VOICE.stop(true);
+  if(INBOX.open) closeInbox(true);
+  KB.open=true; $('kbv').classList.add('on'); $('kbbtn').classList.add('on');
+  $('app').classList.remove('drawer'); renderTop(); renderKb(); kbLoad().then(kbPoll);
+}
+function closeKb(quiet){
+  KB.open=false; KB.edit=null; clearTimeout(KB.timer); $('kbv').classList.remove('on'); $('kbbtn').classList.remove('on');
+  if(!quiet) renderTop();
+}
+function kbOps(o){ o=o||{}; var a=[]; if(o.add) a.push('+'+o.add+' new'); if(o.update) a.push(o.update+' updated'); if(o.evidence) a.push(o.evidence+' confirmed'); if(o.remove) a.push(o.remove+' retired'); return a.join(', ')||'no changes'; }
+function kbCard(e, d, fresh){
+  var T=d.topics||{}, cls='kcard'+(e.status==='candidate'?' cand':'')+(fresh?' new':'');
+  var h='<article class="'+cls+'" data-kid="'+esc(e.id)+'"><div class="kh"><b>'+esc(e.title)+'</b>'+
+    '<span class="ktag">'+esc(T[e.topic]||e.topic)+'</span>'+
+    (e.status==='candidate'?'<span class="ktag c" title="Not shown to sessions until a second session backs it">candidate</span>':'')+
+    (e.pinned?'<span class="ktag p">📌 pinned</span>':'')+(e.edited?'<span class="ktag" title="You edited it: runs only add evidence">edited</span>':'')+'</div>';
+  if(KB.edit===e.id){
+    h+='<div class="kedit"><input data-ke="title" value="'+esc(e.title)+'"><select data-ke="topic">'+Object.keys(T).map(function(k){ return '<option value="'+k+'"'+(k===e.topic?' selected':'')+'>'+esc(T[k])+'</option>'; }).join('')+'</select>'+
+       '<textarea data-ke="body">'+esc(e.body)+'</textarea><div class="kacts"><button class="btn" type="button" data-ka="save">Save</button><button class="btn ghost" type="button" data-ka="cancel">Cancel</button></div></div>';
+  } else h+='<div class="kb">'+md(e.body)+'</div>';
+  var ev=e.evidence||[], n={}; ev.forEach(function(x){ n[x.sid]=1; });
+  if(ev.length) h+='<details class="kev"><summary>Seen in '+Object.keys(n).length+' session'+(Object.keys(n).length===1?'':'s')+'</summary>'+ev.map(function(x){
+    return '<div><q>'+esc(x.quote)+'</q><br><small>'+esc(x.title||x.sid.slice(0,8))+(x.at?' · '+esc(new Date(x.at).toLocaleDateString()):'')+'</small>'+
+      (x.token?'<a data-ka="open" data-tok="'+esc(x.token)+'">Open session ↗</a>':'')+'</div>'; }).join('')+'</details>';
+  if(KB.edit!==e.id) h+='<div class="kacts">'+(e.status==='candidate'?'<button class="lnk" type="button" data-ka="activate" title="Show it to sessions now">Make active</button>':'')+
+    '<button class="lnk" type="button" data-ka="'+(e.pinned?'unpin':'pin')+'">'+(e.pinned?'Unpin':'Pin')+'</button>'+
+    '<button class="lnk" type="button" data-ka="edit">Edit</button><span class="sp"></span>'+
+    '<button class="lnk del" type="button" data-ka="delete" title="Delete; runs will not add it again">Delete</button></div>';
+  return h+'</article>';
+}
+function renderKb(){
+  var el=$('kbbody'), d=KB.data;
+  if(!d){ el.innerHTML='<div class="kempty">Loading…</div>'; return; }
+  if(d.enabled===false){ el.innerHTML='<div class="kempty">The knowledge base is off'+(d.error?': '+esc(d.error):'')+'.</div>'; return; }
+  var last=(d.runs||[])[0], es=d.entries||[], live=es.filter(function(e){ return e.status!=='retired'; });
+  var st='<b>'+live.filter(function(e){ return e.status==='active'; }).length+'</b> entries sessions use · '+live.filter(function(e){ return e.status==='candidate'; }).length+' candidates<br>';
+  if(d.running) st+='Running now: '+esc(d.progress||'starting')+'…<br>';
+  else if(last) st+='Last run '+iAgo(last.at)+(iAgo(last.at)==='now'?'':' ago')+' ('+esc(last.trigger)+'): '+last.sessions+' sessions, '+esc(kbOps(last.ops))+(last.error?' · <span class="kerr">'+esc(last.error)+'</span>':'')+'<br>';
+  else st+='No run yet.<br>';
+  st+='Next: '+esc(d.next)+' · '+d.pending+' session'+(d.pending===1?'':'s')+' with new activity (up to '+d.perRun+' a run) · model '+esc(d.model);
+  var h='<div class="ktop"><div class="kst">'+st+'</div><button class="btn" type="button" data-ka="run"'+(d.running?' disabled':'')+'>'+(d.running?'Running…':'Run now')+'</button></div>';
+  if(KB.err) h+='<div class="ktop"><span class="kerr">'+esc(KB.err)+'</span></div>';
+  var T=d.topics||{}, cnt={all:live.length, candidate:0};
+  live.forEach(function(e){ cnt[e.topic]=(cnt[e.topic]||0)+1; if(e.status==='candidate') cnt.candidate++; });
+  h+='<div class="kbar"><input id="kbq" type="search" placeholder="Search the base…" value="'+esc(KB.q)+'"></div>';
+  h+='<div class="chips">'+['all'].concat(Object.keys(T)).concat(['candidate']).filter(function(k){ return k==='all'||cnt[k]; }).map(function(k){
+    return '<button class="chip'+(KB.topic===k?' on':'')+'" type="button" data-kt="'+k+'">'+esc(k==='all'?'All':k==='candidate'?'Candidates':T[k])+'<i>'+(cnt[k]||0)+'</i></button>'; }).join('')+'</div>';
+  var q=KB.q.toLowerCase().trim();
+  var show=live.filter(function(e){
+    if(KB.topic==='candidate' ? e.status!=='candidate' : KB.topic!=='all' && e.topic!==KB.topic) return false;
+    return !q || (e.title+' '+e.body).toLowerCase().indexOf(q)>=0;
+  });
+  if(!live.length) h+='<div class="kempty">Empty so far. Every night at '+String(d.hour).padStart(2,'0')+':00 a run reads the sessions with new activity:<br>your messages and corrections, what was sent to Slack, Jira and GitHub, how things were tested,<br>and writes down how you work. <b>Run now</b> starts one right away.</div>';
+  else if(!show.length) h+='<div class="kempty">Nothing matches.</div>';
+  else {
+    var since=last?last.at:0, fresh=show.filter(function(e){ return since && e.updated>=since; }), rest=show.filter(function(e){ return !(since && e.updated>=since); });
+    if(fresh.length && !q && KB.topic==='all'){ h+='<div class="ksec">Changed in the last run</div>'+fresh.map(function(e){ return kbCard(e, d, true); }).join(''); if(rest.length) h+='<div class="ksec">Everything else</div>'; }
+    else rest=show;
+    h+=rest.map(function(e){ return kbCard(e, d, false); }).join('');
+  }
+  var retired=es.filter(function(e){ return e.status==='retired'; });
+  if(retired.length) h+='<details class="klog"><summary>Retired by runs ('+retired.length+')</summary>'+retired.map(function(e){ return '<div>'+esc(e.title)+(e.retiredReason?' — '+esc(e.retiredReason):'')+'</div>'; }).join('')+'</details>';
+  if((d.runs||[]).length) h+='<details class="klog"><summary>Runs</summary>'+d.runs.map(function(r){
+    return '<div>'+esc(new Date(r.at).toLocaleString())+' · '+esc(r.trigger)+' · '+r.sessions+' sessions · '+esc(kbOps(r.ops))+(r.took!=null?' · '+r.took+'s':'')+(r.cost?' · $'+r.cost.toFixed(2):'')+(r.left?' · '+r.left+' left':'')+(r.error?' · ✗ '+esc(r.error):'')+'</div>'; }).join('')+'</details>';
+  var f=document.activeElement, keepQ=f&&f.id==='kbq', pos=keepQ&&f.selectionStart;
+  el.innerHTML=h;
+  if(keepQ){ var qi=$('kbq'); qi.focus(); try{ qi.setSelectionRange(pos,pos); }catch(_){} }
+}
+function kbAct(body){
+  KB.err='';
+  return fetch('kb/entry', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body) })
+    .then(function(r){ return r.json(); }).then(function(o){ if(!o.ok) KB.err=o.error||'failed'; KB.edit=null; return kbLoad(); })
+    .catch(function(e){ KB.err=e.message; renderKb(); });
+}
+$('kbbtn').addEventListener('click', function(){ if(KB.open){ closeKb(); if(!ACTIVE) showBlank(); else activate(ACTIVE); } else openKb(); });
+$('kbv').addEventListener('input', function(e){ if(e.target.id==='kbq'){ KB.q=e.target.value; renderKb(); } });
+$('kbv').addEventListener('click', function(e){
+  var c=e.target.closest('[data-kt]'); if(c){ KB.topic=c.getAttribute('data-kt'); renderKb(); return; }
+  var b=e.target.closest('[data-ka]'); if(!b) return;
+  var a=b.getAttribute('data-ka'), card=b.closest('[data-kid]'), id=card&&card.getAttribute('data-kid');
+  if(a==='run'){ b.disabled=true; fetch('kb/run', { method:'POST' }).then(function(){ return kbLoad(); }).then(kbPoll); return; }
+  if(a==='open'){ closeKb(true); openSession(b.getAttribute('data-tok')); return; }
+  if(a==='edit'){ KB.edit=id; renderKb(); return; }
+  if(a==='cancel'){ KB.edit=null; renderKb(); return; }
+  if(a==='save'){ var g=function(k){ return card.querySelector('[data-ke="'+k+'"]').value; }; kbAct({ id:id, op:'edit', title:g('title'), topic:g('topic'), body:g('body') }); return; }
+  if(a==='delete' && !confirm('Delete this entry? Nightly runs will not add it again.')) return;
+  kbAct({ id:id, op:a });
+});
+
 // ---------- Inbox: the coordinator's cards (scripts/web-inbox.js) ----------
 // One card per session that needs a look. A suggested reply is shown in full before its button
 // sends it; nothing reaches a session without a click here.
@@ -5237,6 +5373,7 @@ function inboxLoad(){
 function inboxPoll(){ clearTimeout(INBOX.timer); INBOX.timer=setTimeout(function(){ inboxLoad().then(inboxPoll); }, INBOX.open?8000:30000); }
 function openInbox(){
   if(VOICE.active) VOICE.stop(true);
+  if(KB.open) closeKb(true);
   INBOX.open=true; $('inboxv').classList.add('on'); $('inboxbtn').classList.add('on');
   $('app').classList.remove('drawer'); renderTop(); renderInbox(); inboxLoad(); inboxPoll();
 }

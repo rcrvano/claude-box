@@ -90,3 +90,11 @@ test('diffs mark the changed words of a replaced line, and colour code', () => {
   assert.doesNotMatch(ctx.f.prLineTx(L[3]), /wd/, 'lines with nothing in common get no word marks');
   assert.strictEqual(ctx.f.prTokens("x = 'a b' -- note").filter((t) => t.k === 'ss' || t.k === 'sc').map((t) => t.t).join('|'), "'a b'|-- note");
 });
+
+test('the Knowledge base view is in the left menu', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'html', 'launcher.html'), 'utf8');
+  assert.match(html, /id="kbbtn"[^>]*>.*Knowledge base/);
+  assert.match(html, /<div id="kbv">/);
+  for (const f of ['openKb', 'closeKb', 'renderKb', 'kbCard']) assert.ok(html.includes('function ' + f + '('), f);
+  assert.match(html, /fetch\('kb\/entry'/);
+});

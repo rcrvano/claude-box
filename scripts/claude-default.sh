@@ -18,4 +18,7 @@ if [ -f .task.json ]; then
   done
   export CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1
 fi
+# the knowledge base's note (web-kb.js): which habits of the owner's sessions can look up, and how
+kb="${HOME:-/home/node}/.claude/knowledge/PROMPT.md"
+[ -s "$kb" ] && set -- --append-system-prompt "$(cat "$kb")" "$@"
 exec claude "$@"

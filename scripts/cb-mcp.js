@@ -10,6 +10,8 @@
 //   vault_list {}                       the keys in the owner's Vault: names, descriptions, usual places
 //   vault_request {name, reason, path}  ask the owner for one; waits for their answer in the web UI, then
 //     the box writes the key to the path itself (web-vault.js) — the value never comes back here.
+//   kb_search {query}                   the owner's knowledge base (web-kb.js): entries matching the words
+//   kb_read {id | topic}                one entry, or every entry of a topic; no arguments: the index
 // Snapshots: ~/.claude/web-artifacts/<16 hex of the path's sha1>/<epoch ms>-<6 hex>.<ext>
 const fs = require('fs');
 const path = require('path');
@@ -79,7 +81,37 @@ const TOOLS = [{
     },
     required: ['name', 'reason'],
   },
+}, {
+  name: 'kb_search',
+  description: 'Search the owner\'s knowledge base: habits learned from their past sessions — how they write Slack ' +
+    'messages, Jira comments and PR text, answer people, solve tasks, test, handle tricky situations, and facts about ' +
+    'their projects. Use it before drafting anything the owner will send or answering on their behalf, and when ' +
+    'choosing how to approach or verify a task. Observed habits, not orders: the owner\'s instructions win.',
+  inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to look for, e.g. "slack reply to a colleague" or "testing before merge".' } }, required: ['query'] },
+}, {
+  name: 'kb_read',
+  description: 'Read the owner\'s knowledge base: one entry by id (e.g. "k12"), every entry of a topic (writing, replies, ' +
+    'tasks, testing, conflicts, workflow, projects), or with no arguments the index of all entries.',
+  inputSchema: { type: 'object', properties: { id: { type: 'string' }, topic: { type: 'string' } } },
 }];
+
+// ---- the knowledge base: read straight from ~/.claude/knowledge/kb.json (web-kb.js keeps it) ----
+function kbCall(name, args) {
+  args = args || {};
+  const kb = require('./web-kb.js');
+  let st = { entries: [] };
+  try { st = JSON.parse(fs.readFileSync(path.join(process.env.WEB_KB_DIR || path.join(HOME, '.claude', 'knowledge'), 'kb.json'), 'utf8')); } catch (_) {}
+  const live = (st.entries || []).filter((e) => e.status === 'active');
+  if (!live.length) return 'The knowledge base is empty so far (it is built nightly from past sessions).';
+  if (name === 'kb_search') {
+    const hits = kb.search(live, String(args.query || ''), 6);
+    return hits.length ? hits.map(kb.entryMd).join('\n') : 'Nothing matches "' + args.query + '". Topics: ' + Object.keys(kb.TOPICS).join(', ') + '.';
+  }
+  if (args.id) { const e = live.find((x) => x.id === String(args.id)); return e ? kb.entryMd(e) : 'No entry ' + args.id + '.'; }
+  if (args.topic) { const es = live.filter((x) => x.topic === String(args.topic)); return es.length ? es.map(kb.entryMd).join('\n') : 'No entries in ' + args.topic + '.'; }
+  return Object.keys(kb.TOPICS).map((k) => { const es = live.filter((x) => x.topic === k);
+    return es.length ? '## ' + kb.TOPICS[k] + ' (' + k + ')\n' + es.map((e) => '- ' + e.id + ': ' + e.title).join('\n') : ''; }).filter(Boolean).join('\n\n');
+}
 
 // the box's sidecar, with the per-start API token (only /chat/api/* takes it)
 const PORT = parseInt(process.env.WEB_TERMINAL_PORT || '7681', 10);
@@ -172,6 +204,11 @@ function handle(msg) {
     if (name === 'vault_list' || name === 'vault_request') {
       vaultCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
         (e) => reply(id, { content: [{ type: 'text', text: 'Vault: ' + e.message }], isError: true }));
+      return;
+    }
+    if (name === 'kb_search' || name === 'kb_read') {
+      try { reply(id, { content: [{ type: 'text', text: kbCall(name, params.arguments) }] }); }
+      catch (e) { reply(id, { content: [{ type: 'text', text: 'Knowledge base: ' + e.message }], isError: true }); }
       return;
     }
     if (name !== 'show_artifact') { fail(id, -32602, 'unknown tool: ' + name); return; }

@@ -263,6 +263,13 @@ case "$box_home" in /*|./*|../*) ;; *) box_home="./$box_home" ;; esac
 mkdir -p "$box_home"
 # compose reads these: the container's env_file, the home mount and the label guard_owner checks
 export CLAUDE_BOX_ENV_FILE="$ENV_FILE" BOX_HOME="$box_home"
+# the host's time zone (e.g. Europe/Berlin) for the box's clock-bound jobs: the knowledge base runs at 03:00 there
+host_tz="${TZ:-}"
+if [ -z "$host_tz" ]; then
+  host_tz="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*zoneinfo/||p')"
+  [ -n "$host_tz" ] || host_tz="$(cat /etc/timezone 2>/dev/null || true)"
+fi
+export HOST_TZ="$host_tz"
 
 compose_files=(-f docker-compose.yml)
 [ "$no_proxy" = 1 ] && compose_files+=(-f docker-compose.no-proxy.yml)

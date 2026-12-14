@@ -15,6 +15,7 @@
 //   /auth        -> web login: GET /auth/state, POST /auth/password {user, password, current} (web-auth.js)
 //   /ssh         -> the box's ssh-agent: GET /ssh/status, POST /ssh/unlock {passphrase} (web-ssh.js)
 //   /device      -> the Android panel (web-device.js, only with ./claude-box --android): page, status, screen, input
+//   /kb          -> the knowledge base (web-kb.js): GET /kb, POST /kb/run, POST /kb/entry {id, op: pin|unpin|activate|edit|delete};
 //   /vault       -> the owner's keys (web-vault.js): GET /vault, POST /vault/{setup,unlock,lock,put,reveal,remove,decide,revoke}, GET /vault/log;
 //                   sessions: POST /chat/api/vault/{catalog,request} (the API token's door; never a value back)
 //   /viewer      -> the Files viewer's sandboxed pages for office files: GET /viewer/docx, /viewer/sheet (web-viewer.js)
@@ -139,6 +140,14 @@ try {
   brief = require(process.env.WEB_BRIEF_MODULE || './web-brief.js');
   if (chat && chat.getSdk) brief.init({ chat, registry, context, inbox, bgModel, wire });
 } catch (e) { console.error('brief disabled:', e.message); }
+let kb = null;        // the knowledge base: what past sessions show about how the owner works (web-kb.js)
+try {
+  kb = require(process.env.WEB_KB_MODULE || './web-kb.js');
+  if (chat && chat.getSdk) kb.init({ getSdk: chat.getSdk, wire, titleFor: (sid) => {
+    const r = registry.list().find((x) => x.claudeSessionId === sid);
+    return r ? { title: r.title || r.name || '', token: r.token } : null;
+  } });
+} catch (e) { console.error('knowledge base disabled:', e.message); }
 let prs = null;       // the session's PR tab: cached gh-backed PR views (web-prs.js)
 try { prs = require(process.env.WEB_PRS_MODULE || './web-prs.js'); prs.init(); }
 catch (e) { console.error('prs disabled:', e.message); }
@@ -693,6 +702,15 @@ const handler = (req, res) => {
       readJson(req, 16 << 10, (o) => {
         vault.request(o).then((r) => json(res, 200, Object.assign({ ok: false }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));
       });
+      return;
+    }
+    // the knowledge base, the owner's side (sessions read ~/.claude/knowledge themselves, via cb-mcp)
+    if (path === '/kb' || path === '/kb/run' || path === '/kb/entry') {
+      if (!kb) { json(res, 503, { enabled: false, error: 'knowledge base module not loaded' }); return; }
+      if (path === '/kb') { json(res, 200, kb.get()); return; }
+      if (req.method !== 'POST') { json(res, 405, { ok: false }); return; }
+      if (path === '/kb/run') { kb.run('manual'); json(res, 200, { ok: true }); return; }
+      readJson(req, 16384, (o) => { json(res, 200, kb.act(o || {})); });
       return;
     }
     // the vault, the owner's side (browser login only: the API token never reaches these paths)

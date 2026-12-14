@@ -32,6 +32,7 @@ services:
     environment:
       - WEB_TUNNEL            # the host passes =1 when running `claude-box --tunnel`
       - HOME=/home/node       # the bind mount's path; a numeric uid gets no HOME from passwd
+      - HOST_TZ               # the host's time zone (claude-box sets it): the knowledge base runs at 03:00 there
     volumes:
       # working folder (shown as /workspace); the path is set in .env via PROJECT_DIR
       - ${PROJECT_DIR}:/workspace
