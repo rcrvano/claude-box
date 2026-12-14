@@ -220,7 +220,7 @@ async function open(o) {
   const meta = {
     id: id || 'local:' + slug, key: key || '', title: title || key, url: String(o.url || '').slice(0, 500),
     source: String(o.source || (JIRA_KEY.test(key) ? 'jira' : 'manual')).slice(0, 40),
-    text: String(o.text || '').slice(0, 20000), branch: slug, repos: [], created: Date.now(), archived: false,
+    text: String(o.text || '').slice(0, 20000), branch: JIRA_KEY.test(key) ? 'feature/' + key : slug, repos: [], created: Date.now(), archived: false,
   };
   writeMeta(dir, meta);
   const want = (Array.isArray(o.repos) ? o.repos : []).filter(Boolean).slice(0, 10);
@@ -229,7 +229,7 @@ async function open(o) {
     const label = typeof w === 'object' ? String(w.url || '') : String(w);
     try {
       const r = typeof w === 'object' ? await ensureBase(w.url) : String(w);
-      meta.repos.push(await cutClone(r, path.join(dir, safeName(r)), slug));
+      meta.repos.push(await cutClone(r, path.join(dir, safeName(r)), meta.branch));
     } catch (e) { errors.push(label + ': ' + e.message); }
   }
   writeMeta(dir, meta); writeGuide(dir, meta);

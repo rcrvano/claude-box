@@ -52,13 +52,13 @@ test('lifecycle: base repo, open, commit, archive, reopen, forget', async () => 
   assert.strictEqual(t.created, true); assert.deepStrictEqual(t.errors, []);
   assert.strictEqual(t.slug, 'PROJ-123-paging'); assert.strictEqual(t.id, 'PROJ-123');
   const clone = path.join(t.path, 'api');
-  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], clone), 'PROJ-123-paging');
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], clone), 'feature/PROJ-123');   // the reviewers' naming
   assert.strictEqual(G(['remote', 'get-url', 'origin'], clone), remote);
   assert.strictEqual(t.state, 'clean');                                  // nothing new yet
   assert.ok(tasks.isWorktree(clone), 'a worktree of the base repo, not a copy');
-  assert.match(G(['worktree', 'list'], base), /PROJ-123-paging/);
+  assert.match(G(['worktree', 'list'], base), /feature\/PROJ-123/);
   const guide = fs.readFileSync(path.join(t.path, 'CLAUDE.md'), 'utf8');
-  assert.match(guide, /`api\/`: repository api, branch `PROJ-123-paging`/);
+  assert.match(guide, /`api\/`: repository api, branch `feature\/PROJ-123`/);
   assert.match(guide, /never edit, commit or check out branches there/);
   assert.deepStrictEqual(tasks.taskRepoDirs(t.path), [clone]);           // the session's extra directories
   assert.deepStrictEqual(tasks.taskRepoDirs(path.join(t.path, 'api')), []);
@@ -71,19 +71,19 @@ test('lifecycle: base repo, open, commit, archive, reopen, forget', async () => 
   assert.strictEqual(d.state, 'dirty');
   await assert.rejects(tasks.archive(t.slug), /uncommitted/);
   G(['add', '.'], clone); G(['commit', '-q', '-m', 'work'], clone);
-  assert.strictEqual(G(['log', '-1', '--format=%s', 'PROJ-123-paging'], base), 'work');   // shared history: in the base at once
+  assert.strictEqual(G(['log', '-1', '--format=%s', 'feature/PROJ-123'], base), 'work');   // shared history: in the base at once
   d = (await tasks.list()).tasks[0];
   assert.strictEqual(d.state, 'unpushed'); assert.strictEqual(d.repos[0].unpushed, 1);
 
   const a = await tasks.archive(t.slug);
   assert.strictEqual(a.state, 'archived');
   assert.ok(!fs.existsSync(clone)); assert.ok(fs.existsSync(path.join(t.path, '.task.json')));
-  assert.strictEqual(G(['log', '-1', '--format=%s', 'PROJ-123-paging'], base), 'work');   // branch kept in base
+  assert.strictEqual(G(['log', '-1', '--format=%s', 'feature/PROJ-123'], base), 'work');   // branch kept in base
 
   const r = await tasks.reopen(t.slug);
   assert.strictEqual(r.archived, false);
   assert.strictEqual(G(['log', '-1', '--format=%s'], clone), 'work');
-  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], clone), 'PROJ-123-paging');
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], clone), 'feature/PROJ-123');
 
   assert.throws(() => tasks.forget(t.slug), /archive the task first/);
   await tasks.archive(t.slug);
@@ -112,6 +112,28 @@ test('a repo picked by URL: remotes compare by host/owner/name, a bad URL is rep
   assert.strictEqual(t.errors.length, 1);
   assert.match(t.errors[0], /unsupported git URL/);
   assert.strictEqual((t.repos || []).length, 0);
+});
+
+test('branch naming: feature/<KEY> for jira tasks, slug for manual ones; late-added repos too', async () => {
+  const base2 = path.join(tasks.REPOS, 'api');
+  const tJ = await tasks.open({ key: 'PROJ-999', title: 'Branch naming', repos: ['api'] });
+  const cJ = path.join(tJ.path, 'api');
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], cJ), 'feature/PROJ-999', 'jira task: feature/<KEY> from the start');
+  // a repo added AFTER the task was created lands on the same feature branch
+  const tJ2 = await tasks.open({ key: 'PROJ-998', title: 'No repos yet' });
+  await tasks.addRepos(tJ2.slug, ['api']);
+  const cJ2 = path.join(tJ2.path, 'api');
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], cJ2), 'feature/PROJ-998', 'late-added repo: same feature branch');
+  // a manual task (no jira key) keeps the folder-slug branch, as before
+  const tM = await tasks.open({ title: 'Manual task no key', repos: ['api'] });
+  const cM = path.join(tM.path, 'api');
+  const brM = G(['rev-parse', '--abbrev-ref', 'HEAD'], cM);
+  assert.ok(brM === tM.slug || brM.startsWith(tM.slug + '-'), 'manual task: the slug branch, unchanged behavior: ' + brM);
+  // the guide tells the agent which branch the task works on
+  const guide = fs.readFileSync(path.join(tJ.path, 'CLAUDE.md'), 'utf8');
+  assert.match(guide, /branch `feature\/PROJ-999`/);
+  // cleanup: forget the three tasks (their worktrees + branches stay in the base repo)
+  for (const tk of [tJ, tJ2, tM]) { try { tasks.forget(tk.slug); } catch (_) {} }
 });
 
 test('repos/ stays fresh: fetch + fast-forward of the default branch; a guide someone rewrote is kept', async () => {
