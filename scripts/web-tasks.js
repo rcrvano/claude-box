@@ -55,6 +55,30 @@ function slugify(key, title) {
 }
 const JIRA_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
 
+// The branch name for a task repo, from THAT repo's own convention: its CLAUDE.md states the
+// branch templates (e.g. "feature/<KEY>-<desc>, bugfix/<KEY>-<desc>" — backend repos differ).
+// Collected prefixes: 'feature' wins when present (the task type is unknown at creation);
+// otherwise the first template the repo declares; no rules -> feature/<KEY> as the default.
+// A repo can also pin it exactly: a line "branch-template: bugfix/{KEY}" in its CLAUDE.md.
+function repoBranch(repoDir, key, slug) {
+  if (!JIRA_KEY.test(key)) return slug;
+  const prefixes = [];
+  try {
+    const md = fs.readFileSync(path.join(repoDir, 'CLAUDE.md'), 'utf8');
+    const pinned = /^\s*branch-template:\s*([\w.-]+)\/(?:\{KEY\}|<KEY>)/m.exec(md);
+    if (pinned) return pinned[1] + '/' + key;
+    const re = /([A-Za-z][\w.-]*)\/(?:<KEY>|\{KEY\}|[A-Z]+-\d+)/g;
+    let m;
+    while ((m = re.exec(md))) {
+      const p = m[1].replace(/[^A-Za-z0-9_-]/g, '');
+      if (p && !prefixes.includes(p)) prefixes.push(p);
+    }
+  } catch (_) {}
+  if (prefixes.includes('feature')) return 'feature/' + key;
+  if (prefixes.length) return prefixes[0] + '/' + key;
+  return 'feature/' + key;
+}
+
 function readMeta(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, META), 'utf8')); } catch (_) { return null; } }
 function writeMeta(dir, m) {
   const f = path.join(dir, META), tmp = f + '.' + process.pid + '.tmp';
@@ -229,7 +253,7 @@ async function open(o) {
     const label = typeof w === 'object' ? String(w.url || '') : String(w);
     try {
       const r = typeof w === 'object' ? await ensureBase(w.url) : String(w);
-      meta.repos.push(await cutClone(r, path.join(dir, safeName(r)), meta.branch));
+      meta.repos.push(await cutClone(r, path.join(dir, safeName(r)), repoBranch(path.join(REPOS, r), key, slug)));
     } catch (e) { errors.push(label + ': ' + e.message); }
   }
   writeMeta(dir, meta); writeGuide(dir, meta);
@@ -253,7 +277,7 @@ function lastTouched(dir) {
 }
 async function describe(dir, meta) {
   const rs = [];
-  for (const r of meta.repos || []) rs.push(Object.assign({ name: r.name }, await repoState(path.join(dir, r.name), meta.branch)));
+  for (const r of meta.repos || []) rs.push(Object.assign({ name: r.name }, await repoState(path.join(dir, r.name), r.branch || meta.branch)));
   const present = rs.filter((r) => r.present);
   let state = 'clean';
   if (meta.archived) state = 'archived';
@@ -299,7 +323,7 @@ async function reopen(slug) {
   const { dir, meta } = bySlug(slug);
   for (const r of meta.repos || []) {
     const rd = path.join(dir, r.name); if (isRepo(rd)) continue;
-    await cutClone(r.name, rd, meta.branch);
+    await cutClone(r.name, rd, r.branch || meta.branch);
   }
   meta.archived = false; delete meta.archivedAt; writeMeta(dir, meta); writeGuide(dir, meta);
   return describe(dir, meta);
@@ -323,7 +347,7 @@ async function addRepos(slug, names) {
       throw new Error('no base repo "' + w + '": give owner/name or a git URL');
     const n = typeof w === 'object' ? await ensureBase(w.url) : w;
     if ((meta.repos || []).some((r) => r.name === n)) continue;
-    meta.repos.push(await cutClone(n, path.join(dir, safeName(n)), meta.branch));
+    meta.repos.push(await cutClone(n, path.join(dir, safeName(n)), repoBranch(path.join(REPOS, n), meta.key, meta.branch)));
     writeMeta(dir, meta);
   }
   writeMeta(dir, meta); writeGuide(dir, meta); return describe(dir, meta);

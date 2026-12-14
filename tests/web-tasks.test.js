@@ -114,6 +114,31 @@ test('a repo picked by URL: remotes compare by host/owner/name, a bad URL is rep
   assert.strictEqual((t.repos || []).length, 0);
 });
 
+test('branch rules come from each repo\'s own CLAUDE.md (repos differ): pinned line, templates, default', async () => {
+  // a second base repo whose CLAUDE.md pins the convention exactly
+  G(['clone', '-q', remote, path.join(process.env.WORKSPACE_DIR, 'api2.develop')]);
+  const j2 = tasks.addRepo({ from: 'api2.develop' });
+  await until(() => j2.state !== 'running');
+  const repo2 = path.join(tasks.REPOS, 'api2');
+  fs.writeFileSync(path.join(repo2, 'CLAUDE.md'), '# api2 rules\nbranch-template: hotfix/{KEY}\n');
+  G(['add', 'CLAUDE.md'], repo2); G(['commit', '-q', '-m', 'rules'], repo2);   // committed, like a real repo
+  // a third base repo whose CLAUDE.md declares templates in the guidelines prose style
+  G(['clone', '-q', remote, path.join(process.env.WORKSPACE_DIR, 'api3.develop')]);
+  const j3 = tasks.addRepo({ from: 'api3.develop' });
+  await until(() => j3.state !== 'running');
+  const repo3 = path.join(tasks.REPOS, 'api3');
+  fs.writeFileSync(path.join(repo3, 'CLAUDE.md'), '# api3\nBranch naming: `feature/<KEY>-<desc>`, `bugfix/<KEY>-<desc>` from develop.\n');
+  G(['add', 'CLAUDE.md'], repo3); G(['commit', '-q', '-m', 'rules'], repo3);
+
+  const pin = await tasks.open({ key: 'PROJ-990', title: 'Pinned', repos: ['api2'] });
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(pin.path, 'api2')), 'hotfix/PROJ-990', 'the pinned branch-template wins');
+  const tmpl = await tasks.open({ key: 'PROJ-991', title: 'Templates', repos: ['api3'] });
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(tmpl.path, 'api3')), 'feature/PROJ-991', 'feature wins when the repo lists it among templates');
+  const none = await tasks.open({ key: 'PROJ-992', title: 'No rules', repos: ['api'] });   // api has no CLAUDE.md rules
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(none.path, 'api')), 'feature/PROJ-992', 'the default when the repo states nothing');
+  for (const tk of [pin, tmpl, none]) { try { tasks.forget(tk.slug); } catch (_) {} }
+});
+
 test('branch naming: feature/<KEY> for jira tasks, slug for manual ones; late-added repos too', async () => {
   const base2 = path.join(tasks.REPOS, 'api');
   const tJ = await tasks.open({ key: 'PROJ-999', title: 'Branch naming', repos: ['api'] });
