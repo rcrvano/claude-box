@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+'use strict';
+// The note every session of the box gets in its system prompt (web-chat.js for chats, claude-default.sh
+// for console sessions): which tools the box adds and when to use them, so a session does not guess,
+// plus the knowledge base's own note (web-kb.js writes ~/.claude/knowledge/PROMPT.md) when there is one.
+// Run as a script it prints the note.
+const fs = require('fs');
+const path = require('path');
+
+const BOX = [
+  'This session runs in claude-box. Its MCP server "claude-box" adds tools (named mcp__claude-box__<tool>; if they are not in your tool list, load them with ToolSearch, e.g. "select:mcp__claude-box__box_send"):',
+  '- Other sessions of the box: box_sessions lists all of them, stopped ones included (ListAgents shows only running ones); box_send {session, text} sends one a message and starts it if it is stopped; box_new_session {prompt, title, task?} starts a new session, in a new task folder (a worktree per repo) when given a task — use it when the user asks to hand work out to separate sessions, one per task. Sessions that run right now are also reached with ListAgents / SendMessage.',
+  '- Credentials: vault_list, then vault_request — never ask the user to paste a secret before checking the Vault.',
+  '- show_artifact shows an HTML / SVG / Markdown file you wrote in the panel next to the chat.',
+  '- kb_search / kb_read: how the owner works, learned from past sessions (see below when present).',
+].join('\n');
+
+function note(home) {
+  let kb = '';
+  try { kb = fs.readFileSync(path.join(home || process.env.HOME || '/home/node', '.claude', 'knowledge', 'PROMPT.md'), 'utf8').trim(); } catch (_) {}
+  return kb ? BOX + '\n\n' + kb : BOX;
+}
+
+module.exports = { note, BOX };
+if (require.main === module) process.stdout.write(note());

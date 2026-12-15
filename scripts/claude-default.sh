@@ -18,7 +18,7 @@ if [ -f .task.json ]; then
   done
   export CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1
 fi
-# the knowledge base's note (web-kb.js): which habits of the owner's sessions can look up, and how
-kb="${HOME:-/home/node}/.claude/knowledge/PROMPT.md"
-[ -s "$kb" ] && set -- --append-system-prompt "$(cat "$kb")" "$@"
+# the box's note (box-note.js): its tools (other sessions, Vault, artifacts) and the knowledge base's note
+note=$(node "${CB_BOX_NOTE:-/usr/local/lib/claude-web/box-note.js}" 2>/dev/null)
+[ -n "$note" ] && set -- --append-system-prompt "$note" "$@"
 exec claude "$@"

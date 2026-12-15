@@ -44,10 +44,8 @@
 
 const fs = require('fs');
 const path = require('path');
-// the knowledge base's note for the system prompt (web-kb.js writes it; absent until the base has entries)
-function kbNote() {
-  try { return require('fs').readFileSync(require('path').join(process.env.HOME || '/home/node', '.claude', 'knowledge', 'PROMPT.md'), 'utf8').trim(); } catch (_) { return ''; }
-}
+// the box's note for the system prompt: its tools, and the knowledge base's note (box-note.js)
+function boxNote() { try { return require('./box-note.js').note(); } catch (_) { return ''; } }
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 // The environment for Claude sessions: never the web login or the tunnel token (web-serve.js
@@ -341,7 +339,7 @@ class Chat {
     const options = {
       cwd: this.cwd,
       includePartialMessages: true,
-      systemPrompt: kbNote() ? { type: 'preset', preset: 'claude_code', append: kbNote() } : { type: 'preset', preset: 'claude_code' },
+      systemPrompt: boxNote() ? { type: 'preset', preset: 'claude_code', append: boxNote() } : { type: 'preset', preset: 'claude_code' },
       canUseTool: (tool, input, o) => this.askPermission(tool, input, o),
       // the box's browser (playwright tools on the Browser tab's Chromium) holds the user's logins:
       // the first use in a session asks, in any permission mode (auto included); see browserGate

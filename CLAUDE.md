@@ -41,6 +41,7 @@ Guidance for Claude Code (and other agents) working in this repository.
   `scripts/web-context.js` — the session's context strip: PRs, Slack threads and Jira issues found in its transcript and task folder, with facts from gh and the Today snapshot (`/context`).
   `scripts/web-code.js` — the session's Code tab: code-server (only with `./claude-box --vscode`) on a private unix socket, proxied at `/code/`.
   `scripts/claude-default.sh` — starts console `claude` with the default model and, in a task folder, its repos as `--add-dir`.
+  `scripts/box-note.js` — the note every session gets in its system prompt: the box's tools (other sessions, Vault, artifacts) and the knowledge base's note.
 - `claude-defaults/` — seeded into `~/.claude` at startup: `settings.json` (once), `mcp.json` (merged every start),
   `skills/<name>/` (copied every start unless the user deleted the `.claude-box-managed` marker), e.g. `skills/pr-review`.
 - `site/` — the static marketing landing for **claude-box.dev** (Tailwind, self-hosted
