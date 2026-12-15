@@ -99,6 +99,7 @@ let models = null;   // providers and per-session models (web-models.js)
 try { models = require(process.env.WEB_MODELS_MODULE || './web-models.js'); } catch (e) { console.error('models disabled:', e.message); }
 const registry = {
   async get(token) { try { return reg.get(token); } catch (_) { return null; } },
+  list() { try { return reg.list(); } catch (e) { log('registry list failed:', e.message); return []; } },
   async upsert(f) {
     try {
       return reg.upsert({ cid: f.cid, cwd: f.cwd, name: f.name, tmux: f.name, state: f.state, title: f.title, mode: 'chat', model: f.model });
