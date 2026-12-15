@@ -44,6 +44,10 @@
 
 const fs = require('fs');
 const path = require('path');
+// cb-guard.js as the chat sessions' PreToolUse hook (console sessions run it from managed settings)
+let guard = null;
+try { guard = require('./cb-guard.js'); } catch (e) { console.error('secret-file guard disabled:', e.message); }
+function guardHook(input) { try { return guard ? guard.hookOutput(input) : {}; } catch (_) { return {}; } }
 // the box's note for the system prompt: its tools, and the knowledge base's note (box-note.js)
 function boxNote() { try { return require('./box-note.js').note(); } catch (_) { return ''; } }
 const crypto = require('crypto');
@@ -344,7 +348,9 @@ class Chat {
       // the box's browser (playwright tools on the Browser tab's Chromium) holds the user's logins:
       // the first use in a session asks, in any permission mode (auto included); see browserGate
       // timeout: the hook waits for the user's answer; onFailure block: an error or a timeout means no
-      hooks: { PreToolUse: [{ matcher: 'mcp__playwright__.*', timeout: 86400, onFailure: 'block', hooks: [(input, id, o) => this.browserGate(input, o)] }] },
+      // cb-guard.js: secret files (what the Vault wrote, .env, keys) never get read into the session
+      hooks: { PreToolUse: [{ matcher: 'mcp__playwright__.*', timeout: 86400, onFailure: 'block', hooks: [(input, id, o) => this.browserGate(input, o)] },
+        { matcher: 'Read|Edit|MultiEdit|NotebookEdit|Grep|Bash', onFailure: 'block', hooks: [async (input) => guardHook(input)] }] },
       // claude-notify (the tmux hook) must not touch the registry for chat-owned sessions —
       // this module keeps those records itself (see scripts/notify.sh).
       env: this.wire.env,

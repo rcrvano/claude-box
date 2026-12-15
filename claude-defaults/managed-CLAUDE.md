@@ -16,6 +16,15 @@ Rules for every Claude session in this box. claude-box puts this file at
   if they ask for this repository alone), and say which one you set.
 - Do not rewrite the author of commits that already exist unless the user asks.
 
+## Secrets
+
+- Never read secret files into the session: `.env` and other env files, files the Vault wrote
+  (`vault_request`), keys, certificates, kubeconfigs. What you read goes into the transcript and to
+  the model. Use them without reading: run the program that loads the file itself, or run the
+  command with `vault_run` (the box injects the keys and masks them in the output). The box blocks
+  reading them; do not look for a way around that. If you need a value, ask the user.
+- To check that an env file has a variable, ask the program or the user, not `cat` / `grep`.
+
 ## Showing designs and pages
 
 - To show the user a design, mockup, prototype, chart, diagram or HTML report, write ONE

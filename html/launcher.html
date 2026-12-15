@@ -6456,7 +6456,7 @@ function vaultKeysHtml(s, edit){
   return '<h3>Keys</h3><div class="vkeys">'+it.map(function(k){
     return '<div class="vk"><div class="b"><div class="n">'+esc(k.name)+'<span class="kd">'+esc(VKIND[k.kind]||k.kind)+'</span>'+(k.project?' <span style="color:var(--mute);font-weight:400">· '+esc(k.project)+'</span>':'')+'</div>'+
       (k.description?'<div class="d">'+esc(k.description)+'</div>':'')+
-      ((k.target||k.envName)?'<div class="t">'+(k.envName?esc(k.envName)+' → ':'')+esc(k.target||'')+'</div>':'')+'</div>'+
+      ((k.target||k.envName||k.runOnly)?'<div class="t">'+(k.runOnly?'<b>run only</b>'+(k.envName?' · '+esc(k.envName):''):(k.envName?esc(k.envName)+' → ':'')+esc(k.target||''))+'</div>':'')+'</div>'+
       (edit?'<div class="a"><button class="btn ghost" type="button" data-v="edit" data-id="'+esc(k.id)+'">Edit</button><button class="btn ghost" type="button" data-v="del" data-id="'+esc(k.id)+'">Delete</button></div>':'')+'</div>';
   }).join('')+'</div>';
 }
@@ -6474,7 +6474,7 @@ function vaultMoreHtml(s){
   h+='<h3>Recent decisions</h3><div class="vlog" id="vlog">…</div>';
   setTimeout(function(){ fetch('vault/log').then(function(r){ return r.json(); }).then(function(o){ var e=$('vlog'); if(!e) return;
     var a=(o.log||[]).slice(0,30);
-    e.innerHTML=a.length?a.map(function(x){ return '<div>'+esc(new Date(x.at).toLocaleString())+' · <b>'+esc(x.key)+'</b> → '+esc(x.title||x.session)+' · '+esc(x.decision)+(x.path?' · <code>'+esc(x.path)+'</code>':'')+'</div>'; }).join(''):'Nothing yet.'; }).catch(function(){}); }, 0);
+    e.innerHTML=a.length?a.map(function(x){ return '<div>'+esc(new Date(x.at).toLocaleString())+' · <b>'+esc(x.key)+'</b> → '+esc(x.title||x.session)+' · '+esc(x.decision)+(x.command?' · ran <code>'+esc(x.command.length>120?x.command.slice(0,120)+'…':x.command)+'</code>':'')+(x.path?' · <code>'+esc(x.path)+'</code>':'')+'</div>'; }).join(''):'Nothing yet.'; }).catch(function(){}); }, 0);
   return h;
 }
 function vaultFormHtml(k){
@@ -6484,7 +6484,8 @@ function vaultFormHtml(k){
     '<div class="vf"><label>Kind</label><select id="vfk">'+Object.keys(VKIND).map(function(x){ return '<option value="'+x+'"'+(x===kind?' selected':'')+'>'+VKIND[x]+'</option>'; }).join('')+'</select></div></div>'+
     '<div class="vrow2"><div class="vf"><label>Project / environment</label><input id="vfp" value="'+esc(k.project||'')+'" placeholder="api · dev"></div>'+
     '<div class="vf"><label>Usual place (relative to the session folder)</label><input id="vft" value="'+esc(k.target||'')+'" placeholder="api/.env"></div></div>'+
-    '<div class="vf" id="vfenvw"'+(kind==='token'?'':' style="display:none"')+'><label>Variable name (a token goes into the env file as NAME=value)</label><input id="vfe" value="'+esc(k.envName||'')+'" placeholder="GITHUB_TOKEN"></div>'+
+    '<div class="vf" id="vfenvw"'+(kind==='env'?' style="display:none"':'')+'><label id="vfel">'+(kind==='file'?'Variable that gets the file\'s path in vault_run (e.g. KUBECONFIG)':'Variable name (the token\'s variable: NAME=value)')+'</label><input id="vfe" value="'+esc(k.envName||'')+'" placeholder="'+(kind==='file'?'KUBECONFIG':'GITHUB_TOKEN')+'"></div>'+
+    '<label class="vf" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="vfr"'+(k.runOnly===false?'':' checked')+' style="margin-top:3px"><span><b>Run only</b> — sessions never get it in a file: they run a command with it (<code>vault_run</code>), you allow that exact command, and the value is masked in the output. Untick only for keys a session must have as a file.</span></label>'+
     '<div class="vf"><label>What it is (sessions read this)</label><textarea id="vfd" style="font-family:var(--sans);min-height:60px" placeholder="The .env for running api tests against the dev environment: DB, RPC endpoints, API keys">'+esc(k.description||'')+'</textarea></div>'+
     '<div class="vf"><label>Value'+(k.id?' (leave empty to keep the stored one)':'')+'</label><textarea id="vfv" class="'+(kind==='token'?'masked':'')+'" spellcheck="false" autocomplete="off" placeholder="'+(kind==='token'?'the token':'the whole file')+'"></textarea>'+
     '<div class="vbt" style="justify-content:flex-start"><label class="btn ghost" style="cursor:pointer">Load from a file…<input type="file" id="vff" hidden></label>'+(k.id?'<button class="btn ghost" type="button" data-v="reveal" data-id="'+esc(k.id)+'">Show stored value</button>':'')+'</div></div>'+
@@ -6508,13 +6509,14 @@ $('vaultd').addEventListener('click', function(e){
   else if(a==='revoke') vpost('revoke',{session:b.dataset.s}).then(vaultSet);
   else if(a==='reveal') vpost('reveal',{id:id}).then(function(o){ var t=$('vfv'); t.value=o.value; t.classList.remove('masked'); }, function(er){ verr(er.message); });
   else if(a==='save'){
-    var body={id:VEDIT.id, name:$('vfn').value, kind:$('vfk').value, project:$('vfp').value, target:$('vft').value, envName:$('vfe').value, description:$('vfd').value};
+    var body={id:VEDIT.id, name:$('vfn').value, kind:$('vfk').value, project:$('vfp').value, target:$('vft').value, envName:$('vfe').value, description:$('vfd').value, runOnly:$('vfr').checked};
     var v=$('vfv').value; if(v || !VEDIT.id) body.value=v;
     vpost('put', body).then(function(){ VEDIT=null; vaultPoll(); fetch('vault').then(function(r){ return r.json(); }).then(function(s){ vaultSet(s); vaultRender(); }); }, function(er){ verr(er.message); });
   }
 });
 $('vaultd').addEventListener('change', function(e){
-  if(e.target.id==='vfk'){ $('vfenvw').style.display=e.target.value==='token'?'':'none'; $('vfv').classList.toggle('masked', e.target.value==='token'); }
+  if(e.target.id==='vfk'){ var kv=e.target.value; $('vfenvw').style.display=kv==='env'?'none':''; $('vfv').classList.toggle('masked', kv==='token');
+    $('vfel').textContent=kv==='file'?'Variable that gets the file\'s path in vault_run (e.g. KUBECONFIG)':'Variable name (the token\'s variable: NAME=value)'; $('vfe').placeholder=kv==='file'?'KUBECONFIG':'GITHUB_TOKEN'; }
   if(e.target.id==='vff' && e.target.files[0]){ var f=e.target.files[0], rd=new FileReader();
     rd.onload=function(){ $('vfv').value=String(rd.result); if(!$('vfn').value) $('vfn').value=f.name; }; rd.readAsText(f); }
 });
@@ -6528,6 +6530,20 @@ function vreqRender(){
   if(!rq){ $('vreq').classList.remove('on'); box.dataset.id=''; return; }
   if(box.dataset.id===rq.id && $('vreq').classList.contains('on')) return;
   box.dataset.id=rq.id;
+  var lockHtml=VST.unlocked?'':'<p>The Vault is locked: its password first.</p><div class="vf">'+vpw('vrp','Vault password')+'</div>';
+  if(rq.type==='run'){
+    box.innerHTML='<h3 style="margin-top:0;font:700 18px var(--display)">🔐 A session wants to run a command with keys</h3>'+
+      '<div class="vreqk"><div><b>'+esc(rq.title||rq.session)+'</b> · keys: <b>'+esc((rq.keys||[]).join(', '))+'</b></div>'+
+      '<div>Why: '+esc(rq.reason||'(no reason given)')+'</div>'+
+      '<div>In: <code>'+esc(rq.cwd||'')+'</code></div>'+
+      '<pre style="white-space:pre-wrap;word-break:break-word;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--bg2,rgba(0,0,0,.25));font:12.5px var(--mono)">'+esc(rq.command||'')+'</pre>'+
+      '<div class="w">Check that the command does not print the keys (echo, env, cat of a file key…). The output the session gets has the values masked, but not every transformation of them.</div></div>'+
+      lockHtml+
+      '<div class="vbt"><span class="err" id="vrerr"></span><button class="btn ghost" type="button" data-r="later">Later</button><button class="btn ghost" type="button" data-r="deny">Deny</button>'+
+      '<button class="btn ghost" type="button" data-r="session">Allow this command for this session</button><button class="btn" type="button" data-r="once">Run once</button></div>';
+    $('vreq').classList.add('on');
+    return;
+  }
   box.innerHTML='<h3 style="margin-top:0;font:700 18px var(--display)">🔐 A session asks for a key</h3>'+
     '<div class="vreqk"><div><b>'+esc(rq.title||rq.session)+'</b> wants <b>'+esc(rq.item.name)+'</b> <span class="kd" style="font-size:11px;color:var(--iris)">'+esc(VKIND[rq.item.kind]||'')+'</span></div>'+
     '<div>Why: '+esc(rq.reason||'(no reason given)')+'</div>'+

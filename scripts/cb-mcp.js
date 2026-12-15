@@ -12,6 +12,8 @@
 //   vault_list {}                       the keys in the owner's Vault: names, descriptions, usual places
 //   vault_request {name, reason, path}  ask the owner for one; waits for their answer in the web UI, then
 //     the box writes the key to the path itself (web-vault.js) — the value never comes back here.
+//   vault_run {keys, command, reason, timeout?}  run a command with keys in its environment: the owner
+//     allows the exact command; the output comes back with every value masked (for run-only keys).
 //   kb_search {query}                   the owner's knowledge base (web-kb.js): entries matching the words
 //   kb_read {id | topic}                one entry, or every entry of a topic; no arguments: the index
 // Snapshots: ~/.claude/web-artifacts/<16 hex of the path's sha1>/<epoch ms>-<6 hex>.<ext>
@@ -94,15 +96,15 @@ const TOOLS = [{
   description: 'List the keys the user keeps in the box\'s Vault (API tokens, whole .env files for a project or ' +
     'environment, kubeconfigs, certificates): name, kind, what it is for and where it usually goes. Values are never ' +
     'shown. Use it when a task needs credentials (to run tests, reach a database or an environment) before asking ' +
-    'the user to paste anything.',
+    'the user to paste anything. Keys marked "run only" are used through vault_run, never written to a file.',
   inputSchema: { type: 'object', properties: {} },
 }, {
   name: 'vault_request',
   description: 'Ask the user for one key from the Vault. The user sees your reason and the path in the web UI and ' +
     'allows it once, for this session, or denies; the call waits for that (up to 10 minutes). When allowed, the box ' +
     'itself writes the key to the path (mode 600): a whole file for an env file or a file, a NAME=value line in an ' +
-    'env file for a token. You get back only where it was written, never the value: do not print the file, and do ' +
-    'not commit it.',
+    'env file for a token. You get back only where it was written, never the value: never read, print or commit ' +
+    'that file (the box blocks reading it). Prefer vault_run; "run only" keys are refused here.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -111,6 +113,25 @@ const TOOLS = [{
       path: { type: 'string', description: 'Where to write it: absolute, or relative to the session folder (e.g. "api/.env"). Optional when the key has a usual place.' },
     },
     required: ['name', 'reason'],
+  },
+}, {
+  name: 'vault_run',
+  description: 'Run a shell command with keys from the Vault in its environment, without the values ever reaching ' +
+    'you: the user sees the exact command in the web UI and allows it (once, or this same command for the session) or ' +
+    'denies; the box runs it in this session\'s folder and returns the exit code and output, with every key value ' +
+    '(and its base64 / URL-encoded forms) replaced by [vault:NAME]. Env-file keys become their variables, a token ' +
+    'becomes its variable (vault_list shows the name), a file key is written to a temporary file removed after the ' +
+    'run, its variable (e.g. KUBECONFIG) pointing at it. Use it to run tests against an environment, a migration, ' +
+    'kubectl, psql and the like. Never make the command print a key: the user will deny it.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      keys: { type: 'array', items: { type: 'string' }, description: 'Key names, exactly as vault_list shows them.' },
+      command: { type: 'string', description: 'The bash command, e.g. "pnpm test:e2e" or "kubectl get pods -n api".' },
+      reason: { type: 'string', description: 'What it is for, in one sentence the user will read.' },
+      timeout: { type: 'number', description: 'Seconds before the command is stopped (default 600, at most 1800).' },
+    },
+    required: ['keys', 'command', 'reason'],
   },
 }, {
   name: 'kb_search',
@@ -202,9 +223,16 @@ async function vaultCall(name, args) {
     if (!o.keys || !o.keys.length) return 'The Vault has no keys yet. The user adds them in the web UI (🔐 Vault in the sidebar).';
     return (o.unlocked ? '' : 'The Vault is locked right now: a request will wait until the user unlocks it.\n') +
       o.keys.map((k) => '- ' + k.name + ' [' + k.kind + (k.envName ? ' ' + k.envName : '') + ']' + (k.project ? ' (' + k.project + ')' : '') +
-        (k.description ? ': ' + k.description.replace(/\s+/g, ' ') : '') + (k.defaultPath ? ' — usually goes to ' + k.defaultPath : '')).join('\n');
+        (k.description ? ': ' + k.description.replace(/\s+/g, ' ') : '') + (k.runOnly ? ' — run only: use vault_run' : k.defaultPath ? ' — usually goes to ' + k.defaultPath : '')).join('\n');
   }
   const a = args || {};
+  if (name === 'vault_run') {
+    const secs = Math.min(1800, Math.max(10, Number(a.timeout) || 600));
+    const o = await api('POST', '/chat/api/vault/run', { session: process.env.CB_SESSION || '', keys: a.keys, command: a.command,
+      reason: a.reason, timeout: secs, cwd: process.cwd() }, 11 * 60 * 1000 + secs * 1000 + 60000);
+    if (!o.ok) throw new Error(o.error || 'not allowed');
+    return 'Ran (' + o.decision + '), exit ' + o.exit + '. Output (key values masked as [vault:NAME]):\n' + (o.output || '(none)');
+  }
   const o = await api('POST', '/chat/api/vault/request', { session: process.env.CB_SESSION || '', name: a.name, reason: a.reason, path: a.path, cwd: process.cwd() }, 11 * 60 * 1000);
   if (o.written) return 'Allowed (' + o.decision + '): "' + a.name + '" was written to ' + o.written + '. Do not print it or commit it.' + (o.note ? '\n' + o.note : '');
   throw new Error(o.error || 'not allowed');
@@ -247,7 +275,7 @@ function handle(msg) {
         (e) => reply(id, { content: [{ type: 'text', text: 'claude-box: ' + e.message }], isError: true }));
       return;
     }
-    if (name === 'vault_list' || name === 'vault_request') {
+    if (name === 'vault_list' || name === 'vault_request' || name === 'vault_run') {
       vaultCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
         (e) => reply(id, { content: [{ type: 'text', text: 'Vault: ' + e.message }], isError: true }));
       return;

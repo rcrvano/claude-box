@@ -17,7 +17,7 @@
 //   /device      -> the Android panel (web-device.js, only with ./claude-box --android): page, status, screen, input
 //   /kb          -> the knowledge base (web-kb.js): GET /kb, POST /kb/run, POST /kb/entry {id, op: pin|unpin|activate|edit|delete};
 //   /vault       -> the owner's keys (web-vault.js): GET /vault, POST /vault/{setup,unlock,lock,put,reveal,remove,decide,revoke}, GET /vault/log;
-//                   sessions: POST /chat/api/vault/{catalog,request} (the API token's door; never a value back)
+//                   sessions: POST /chat/api/vault/{catalog,request,run} (the API token's door; never a value back)
 //   /viewer      -> the Files viewer's sandboxed pages for office files: GET /viewer/docx, /viewer/sheet (web-viewer.js)
 //   /disk        -> the box's disk usage from the background walk: GET /disk (largest folders), POST /disk/scan (web-disk.js)
 //   /git         -> GitHub via gh: GET /git/status, GET /git/repos, POST /git/{login,login/cancel,logout,identity} (web-git.js)
@@ -701,6 +701,13 @@ const handler = (req, res) => {
     if (path === '/chat/api/vault/request' && req.method === 'POST') {
       readJson(req, 16 << 10, (o) => {
         vault.request(o).then((r) => json(res, 200, Object.assign({ ok: false }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));
+      });
+      return;
+    }
+    // a command run with Vault keys: waits for the owner's answer, then for the command (web-vault.js run)
+    if (path === '/chat/api/vault/run' && req.method === 'POST') {
+      readJson(req, 16 << 10, (o) => {
+        vault.run(o).then((r) => json(res, 200, Object.assign({ ok: false }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));
       });
       return;
     }

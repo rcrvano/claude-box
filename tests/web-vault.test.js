@@ -15,6 +15,7 @@ process.env.WEB_VAULT_FILE = path.join(tmp, 'vault.json');
 process.env.WEB_VAULT_LOG = path.join(tmp, 'vault-log.json');
 process.env.WEB_VAULT_ROOTS = ws;
 process.env.WEB_VAULT_WAIT_MS = '3000';
+process.env.WEB_VAULT_WRITTEN = path.join(tmp, 'written.json');
 const vault = require('../scripts/web-vault.js');
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -33,8 +34,8 @@ async function answer(how) {
 test('set up, lock, unlock: a wrong password fails, the file holds no value', () => {
   assert.throws(() => vault.setup({ password: 'short' }), /8 characters/);
   vault.setup({ password: 'vault-pass-1' });
-  vault.put({ name: 'proj dev env', kind: 'env', project: 'proj · dev', target: 'proj/.env', description: 'env for the proj tests', value: ENV });
-  vault.put({ name: 'gh token', kind: 'token', envName: 'GH_TOKEN', target: 'proj/.env.local', value: TOKEN });
+  vault.put({ name: 'proj dev env', kind: 'env', project: 'proj · dev', target: 'proj/.env', description: 'env for the proj tests', value: ENV, runOnly: false });
+  vault.put({ name: 'gh token', kind: 'token', envName: 'GH_TOKEN', target: 'proj/.env.local', value: TOKEN, runOnly: false });
   const disk = fs.readFileSync(process.env.WEB_VAULT_FILE, 'utf8');
   assert.ok(!disk.includes('s3cr3t-db') && !disk.includes(TOKEN), 'values are encrypted on disk');
   assert.strictEqual(fs.statSync(process.env.WEB_VAULT_FILE).mode & 0o777, 0o600);
@@ -93,4 +94,45 @@ test('paths: only under the allowed roots, no symlink out; unknown keys and sile
   const t = await vault.request({ session: 's3', name: 'proj dev env', reason: 'nobody answers', cwd: ws });
   assert.strictEqual(t.decision, 'timeout');
   assert.ok(vault.log().some((e) => e.decision === 'timeout'), 'decisions are logged');
+});
+
+test('every written path is recorded for cb-guard; a run-only key is never written', async () => {
+  const w = JSON.parse(fs.readFileSync(process.env.WEB_VAULT_WRITTEN, 'utf8')).map((x) => x.path);
+  assert.ok(w.includes(path.join(ws, 'proj', '.env')), 'the env file the Vault wrote is recorded');
+  const k = vault.put({ name: 'prod db', kind: 'env', description: 'prod', value: 'PGPASSWORD=Pr0d-Secret-Value\n' });
+  assert.strictEqual(k.runOnly, true, 'a new key is run only by default');
+  await assert.rejects(vault.request({ session: 's9', name: 'prod db', path: 'x.env', cwd: ws }), /run only/);
+  assert.strictEqual(vault.catalog().keys.find((x) => x.name === 'prod db').runOnly, true, 'sessions see it is run only');
+});
+
+test('vault_run: the owner allows the exact command, the keys are in its env and masked in the output', async () => {
+  vault.put({ name: 'api token', kind: 'token', envName: 'API_TOKEN', value: 'tok-ABCDEF-123456' });
+  vault.put({ name: 'kube', kind: 'file', envName: 'KUBECONFIG', value: 'apiVersion: v1\nclient-key-data: S3CR3TKEYDATA0123456789\n' });
+  const cmd = 'echo "db=$PGPASSWORD tok=$API_TOKEN"; printf %s "$API_TOKEN" | base64; cat "$KUBECONFIG"; echo "file=$KUBECONFIG"; exit 3';
+  const p = vault.run({ session: 'r1', keys: ['prod db', 'api token', 'kube'], command: cmd, cwd: ws, reason: 'check' });
+  const rq = await answer('once');
+  assert.strictEqual(rq.type, 'run'); assert.strictEqual(rq.command, cmd); assert.deepStrictEqual(rq.keys, ['prod db', 'api token', 'kube']);
+  const r = await p;
+  assert.strictEqual(r.exit, 3);
+  assert.ok(!/Pr0d-Secret-Value|tok-ABCDEF-123456|S3CR3TKEYDATA/.test(r.output), 'no value in the output: ' + r.output);
+  assert.ok(!r.output.includes(Buffer.from('tok-ABCDEF-123456').toString('base64').replace(/=+$/, '')), 'nor its base64');
+  assert.match(r.output, /db=\[vault:PGPASSWORD\] tok=\[vault:API_TOKEN\]/);
+  const f = /file=(\S+)/.exec(r.output)[1];
+  assert.ok(!fs.existsSync(f), 'the file key\'s temp file is gone after the run');
+  assert.ok(/cb-vault-run-/.test(f));
+  // "this command for the session": the same command runs again without asking, another one asks
+  const p2 = vault.run({ session: 'r1', keys: ['api token'], command: 'echo ok', cwd: ws });
+  await answer('session');
+  assert.strictEqual((await p2).output.trim(), 'ok');
+  assert.strictEqual((await vault.run({ session: 'r1', keys: ['api token'], command: 'echo ok', cwd: ws })).decision, 'session (granted before)');
+  const p3 = vault.run({ session: 'r1', keys: ['api token'], command: 'echo other', cwd: ws });
+  await answer('deny');
+  assert.match((await p3).error, /denied/);
+  await assert.rejects(vault.run({ session: 'r1', keys: ['api token'], command: 'true', cwd: '/etc' }), /must exist under/);
+  assert.match(vault.log()[0].decision, /deny/);
+});
+
+test('parseEnv and mask', () => {
+  assert.deepStrictEqual(vault.parseEnv('export A=1\nB="x y" # c\nC=\'q\'\n# no\nD=plain # note\n'), { A: '1', B: 'x y', C: 'q', D: 'plain' });
+  assert.strictEqual(vault.mask('a sec%2Fret b', [['K', 'sec/ret']]), 'a [vault:K] b');
 });

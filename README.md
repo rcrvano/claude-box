@@ -183,9 +183,25 @@ disk, there is only the catalog and ciphertext. A session lists the catalog (`va
 key (`vault_request`, with a reason and a path); a dialog pops up with **Allow once**, **Allow for this
 session** or **Deny**, and on yes the box itself writes the key to that path (mode 600; a token as a
 `NAME=value` line of an env file), warning when the file is not git-ignored. The value never comes back
-as a tool result, so it stays out of the transcript and the model's context (a session can still read the
-file it got). The API token sessions use reaches only the request door, never the owner's side. The
-dialog also lists the session grants (Revoke) and the recent decisions.
+as a tool result, so it stays out of the transcript and the model's context. The API token sessions use
+reaches only the request door, never the owner's side. The dialog also lists the session grants (Revoke)
+and the recent decisions.
+
+Keys are **run only** by default: such a key is never written to a file for a session. The session asks
+to run a command with it (`vault_run`, e.g. `pnpm test:e2e` or `kubectl get pods`); you see the exact
+command and choose **Run once**, **Allow this command for this session** or **Deny**; the box runs it with
+the keys in its environment (a file key as a temporary file its variable, say `KUBECONFIG`, points at,
+removed after the run) and returns the output with every value, and its base64 / URL-encoded forms, masked
+as `[vault:NAME]`. Untick "Run only" for a key a session must have as a file.
+
+**Secret files stay out of sessions**: every session (chat and console) runs a check before each tool
+call (`scripts/cb-guard.js`; `/etc/claude-code/managed-settings.json` for the console, an SDK hook for
+chats). It denies reading files the Vault wrote, `.env` / `*.env` and other env files (not `.env.example`),
+keys, certificates and kubeconfigs: Read, Edit and Grep on them, and shell commands that name one together
+with something that prints or copies it (`cat`, `grep`, `head`, `cp`, `python`…) or dump the environment
+after loading it. Using a file without reading it (`source` before a command, a program that loads its own
+`.env`) still works. It guards against accidents, not against a command written to hide the file's name:
+for keys that must stay unreadable, keep them run only.
 
 **Archive, restore, delete**: a session's menu has **Archive…**: it stops the session, removes the
 session's own folder (a task's worktrees go through the task archive, so the branches stay in

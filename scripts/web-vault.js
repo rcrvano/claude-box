@@ -14,17 +14,27 @@
 //                                     launcher (Allow once / Allow for this session / Deny)
 // and an allowed key is WRITTEN BY THIS SERVER to the path the request named (mode 600), never
 // returned: a value in a tool result would land in the transcript and go to the model provider.
+// Every path written is recorded (web-vault-written.json) so cb-guard.js keeps sessions from
+// reading it back. A key marked "run only" is never written for a session at all:
+//   run({session, keys, command, cwd, reason})  the owner sees the exact command and allows it once,
+//                                     or this command for the session, or denies; the server runs it
+//                                     with the keys in its environment (file keys: a temporary file
+//                                     the variable points at, removed after) and returns the output
+//                                     with every value masked.
 // The owner's own routes (/vault/*, browser login only) add, edit, reveal, remove and decide.
 //
 // Files: ~/.claude/web-vault.json (catalog + ciphertext), ~/.claude/web-vault-log.json (decisions).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
+const os = require('os');
+const { execFile, spawn } = require('child_process');
 
 const HOME = process.env.HOME || '/home/node';
 const FILE = process.env.WEB_VAULT_FILE || path.join(HOME, '.claude', 'web-vault.json');
 const LOG = process.env.WEB_VAULT_LOG || path.join(HOME, '.claude', 'web-vault-log.json');
+const WRITTEN = process.env.WEB_VAULT_WRITTEN || path.join(HOME, '.claude', 'web-vault-written.json');
+const RUN_MAX_MS = 30 * 60 * 1000, OUT_KEEP = 60000;
 const ROOTS = (process.env.WEB_VAULT_ROOTS || '/workspace:/tmp').split(':').filter(Boolean);
 const WAIT_MS = Number(process.env.WEB_VAULT_WAIT_MS) || 10 * 60 * 1000;   // a request waits this long
 const SCRYPT = { N: 1 << 15, r: 8, p: 1, maxmem: 64 << 20 };
@@ -36,6 +46,7 @@ const LOG_MAX = 300;
 let key = null;                      // the derived key while unlocked
 let reqSeq = 0;
 const pending = new Map();           // request id -> {id, session, title, item, reason, path, at, exists, ignored, resolve}
+const runGrants = new Map();        // session -> Set(command fingerprint): "Allow this command for this session"
 const grants = new Map();            // session -> Set(item id): "Allow for this session"
 let resolveTitle = (s) => s;         // session id -> a readable name (set by the sidecar)
 
@@ -65,14 +76,14 @@ function open(k, box, aad) {
   return Buffer.concat([d.update(Buffer.from(box.data, 'base64')), d.final()]).toString('utf8');
 }
 const meta = (it) => ({ id: it.id, name: it.name, kind: it.kind, description: it.description || '', project: it.project || '',
-  target: it.target || '', envName: it.envName || '', updatedAt: it.updatedAt || 0 });
+  target: it.target || '', envName: it.envName || '', runOnly: !!it.runOnly, updatedAt: it.updatedAt || 0 });
 
 // ---------- the owner's side ----------
 function state() {
   const s = readStore();
   return { exists: !!s, unlocked: !!key, items: s ? s.items.map(meta) : [],
-    requests: [...pending.values()].map((r) => ({ id: r.id, session: r.session, title: r.title, item: meta(r.item), reason: r.reason,
-      path: r.path, at: r.at, exists: r.exists, ignored: r.ignored })),
+    requests: [...pending.values()].map((r) => ({ id: r.id, type: r.type || 'file', session: r.session, title: r.title, item: meta(r.item), reason: r.reason,
+      path: r.path, at: r.at, exists: r.exists, ignored: r.ignored, command: r.command, cwd: r.cwd, keys: r.keys })),
     grants: [...grants].map(([session, set]) => ({ session, title: resolveTitle(session), items: [...set] })) };
 }
 function setup(o) {
@@ -103,12 +114,13 @@ function put(o) {
   if (!name) throw new Error('a name is required');
   const kind = KINDS.has(o.kind) ? o.kind : 'token';
   const envName = String(o.envName || '').trim();
-  if (kind === 'token' && envName && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) throw new Error('not a variable name: ' + envName);
+  if (kind !== 'env' && envName && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) throw new Error('not a variable name: ' + envName);
   let it = o.id ? s.items.find((x) => x.id === o.id) : null;
   if (s.items.some((x) => x.name.toLowerCase() === name.toLowerCase() && (!it || x.id !== it.id))) throw new Error('a key with this name exists');
   if (!it) { it = { id: crypto.randomBytes(8).toString('hex') }; s.items.push(it); }
   Object.assign(it, { name, kind, description: String(o.description || '').slice(0, 4000), project: String(o.project || '').slice(0, 200),
-    target: String(o.target || '').trim().slice(0, 400), envName: kind === 'token' ? envName : '', updatedAt: Date.now() });
+    target: String(o.target || '').trim().slice(0, 400), envName: kind !== 'env' ? envName : '',
+    runOnly: o.runOnly === undefined ? (it.runOnly === undefined ? true : !!it.runOnly) : !!o.runOnly, updatedAt: Date.now() });
   if (typeof o.value === 'string') {                         // an edit without a value keeps the old one
     if (o.value.length > MAX_VALUE) throw new Error('the value is over 1 MB');
     it.box = seal(key, o.value, it.id);
@@ -133,6 +145,7 @@ function remove(id) {
 function revoke(session, id) {
   const set = grants.get(session);
   if (set) { if (id) set.delete(id); else set.clear(); if (!set.size) grants.delete(session); }
+  if (!id) runGrants.delete(session);
   return state();
 }
 
@@ -148,7 +161,7 @@ function log() { return logRead().slice().reverse(); }
 function catalog() {
   const s = readStore();
   return { unlocked: !!key, keys: s ? s.items.map((it) => ({ name: it.name, kind: it.kind, description: it.description || '',
-    project: it.project || '', defaultPath: it.target || '', envName: it.envName || '' })) : [] };
+    project: it.project || '', defaultPath: it.target || '', envName: it.envName || '', runOnly: !!it.runOnly })) : [] };
 }
 function find(name) {
   const s = readStore(); if (!s) return null;
@@ -192,6 +205,14 @@ function deliver(it, p) {
   }
   fs.writeFileSync(p, text, { mode: 0o600 });
   try { fs.chmodSync(p, 0o600); } catch (_) {}
+  markWritten(p, it.name);
+}
+// the paths the Vault put keys in: cb-guard.js denies sessions reading them
+function markWritten(p, name) {
+  let a = []; try { a = JSON.parse(fs.readFileSync(WRITTEN, 'utf8')); if (!Array.isArray(a)) a = []; } catch (_) {}
+  a = a.filter((x) => x && x.path !== p && fs.existsSync(x.path));
+  a.push({ path: p, key: name, at: Date.now() });
+  try { fs.writeFileSync(WRITTEN, JSON.stringify(a.slice(-500)), { mode: 0o600 }); } catch (_) {}
 }
 async function request(o) {
   o = o || {};
@@ -199,6 +220,7 @@ async function request(o) {
   if (!session) throw new Error('no session id (CB_SESSION)');
   const it = find(o.name);
   if (!it) throw new Error('no key named "' + String(o.name || '') + '" in the vault; vault_list shows the names');
+  if (it.runOnly) throw new Error('"' + it.name + '" is run only: it is never written to a file. Use vault_run to run the command that needs it');
   const p = targetPath(it, o.path, o.cwd);
   const ignored = await gitIgnored(p);
   const done = (how) => {
@@ -223,7 +245,120 @@ async function request(o) {
   if (answer === 'session') { if (!grants.has(session)) grants.set(session, new Set()); grants.get(session).add(it.id); }
   return done(answer);
 }
-// the owner's answer to a pending request: once | session | deny
+// ---------- sessions: a command run with keys ----------
+// "KEY=value" lines of an env file (export, quotes and comments handled)
+function parseEnv(text) {
+  const out = {};
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2].trim();
+    if (/^"/.test(v)) { const q = /^"((?:[^"\\]|\\.)*)"/.exec(v); try { v = q ? JSON.parse('"' + q[1] + '"') : v.slice(1); } catch (_) { v = q ? q[1] : v.slice(1); } }
+    else if (/^'/.test(v)) { const q = /^'([^']*)'/.exec(v); v = q ? q[1] : v.slice(1); }
+    else v = v.replace(/\s+#.*$/, '');
+    out[m[1]] = v;
+  }
+  return out;
+}
+const varName = (it, suffix) => it.envName || (it.name.replace(/[^A-Za-z0-9_]/g, '_').toUpperCase().replace(/^(\d)/, '_$1') + (suffix || ''));
+// the environment and the values to mask for these keys; file keys go to a private temp folder
+function runEnv(items) {
+  const env = {}, secrets = [];
+  let dir = '';
+  for (const it of items) {
+    const value = open(key, it.box, it.id);
+    if (it.kind === 'env') { const e = parseEnv(value); Object.assign(env, e); secrets.push(...Object.entries(e)); }
+    else if (it.kind === 'token') { env[varName(it)] = value; secrets.push([varName(it), value]); }
+    else {
+      if (!dir) { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-vault-run-')); fs.chmodSync(dir, 0o700); }
+      const f = path.join(dir, it.name.replace(/[^\w.-]+/g, '_'));
+      fs.writeFileSync(f, value, { mode: 0o600 });
+      env[varName(it, '_FILE')] = f;
+      for (const l of value.split(/\r?\n/)) if (l.trim().length >= 12) secrets.push([varName(it, '_FILE'), l.trim()]);
+    }
+  }
+  return { env, secrets, dir };
+}
+// every value, and its base64 / URL-encoded forms, out of the output
+function mask(text, secrets) {
+  let out = String(text);
+  const list = [];
+  for (const [name, v] of secrets) {
+    const s = String(v || '');
+    if (s.length < 4) continue;
+    const b = Buffer.from(s).toString('base64');
+    for (const form of new Set([s, b, b.replace(/=+$/, ''), encodeURIComponent(s)])) if (form.length >= 4) list.push([form, name]);
+  }
+  list.sort((a, b) => b[0].length - a[0].length);
+  for (const [form, name] of list) out = out.split(form).join('[vault:' + name + ']');
+  return out;
+}
+function runBaseEnv() {
+  const e = Object.assign({}, process.env);
+  delete e.WEB_TERMINAL_PASSWORD; delete e.NGROK_AUTHTOKEN;
+  return e;
+}
+function execRun(items, command, cwd, timeoutMs) {
+  const { env, secrets, dir } = runEnv(items);
+  return new Promise((resolve) => {
+    let out = '', size = 0, done = false;
+    const ch = spawn('bash', ['-lc', command], { cwd, env: Object.assign(runBaseEnv(), env), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const keep = (d) => { size += d.length; out += d.toString('utf8'); if (out.length > OUT_KEEP * 4) out = out.slice(-OUT_KEEP * 2); };
+    ch.stdout.on('data', keep); ch.stderr.on('data', keep);
+    const t = setTimeout(() => { try { process.kill(-ch.pid, 'SIGKILL'); } catch (_) {} out += '\n[vault_run: stopped after ' + Math.round(timeoutMs / 60000) + ' min]'; }, timeoutMs);
+    const end = (code) => {
+      if (done) return; done = true;
+      clearTimeout(t);
+      if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+      let text = mask(out, secrets);
+      if (text.length > OUT_KEEP) text = '[... ' + (text.length - OUT_KEEP) + ' characters cut ...]\n' + text.slice(-OUT_KEEP);
+      resolve({ exit: code, output: text, bytes: size });
+    };
+    ch.on('error', (e) => { out += String(e.message); end(127); });
+    ch.on('close', (code, sig) => end(code === null ? (sig || 'killed') : code));
+  });
+}
+function runFingerprint(ids, command, cwd) { return crypto.createHash('sha256').update(JSON.stringify([ids.slice().sort(), command, cwd])).digest('hex'); }
+async function run(o) {
+  o = o || {};
+  const session = String(o.session || '').trim();
+  if (!session) throw new Error('no session id (CB_SESSION)');
+  const command = String(o.command || '').trim();
+  if (!command) throw new Error('command is required');
+  if (command.length > 4000) throw new Error('the command is over 4000 characters');
+  const names = (Array.isArray(o.keys) ? o.keys : [o.keys]).map((x) => String(x || '').trim()).filter(Boolean);
+  if (!names.length) throw new Error('keys is required: the names from vault_list');
+  const items = names.map((n) => { const it = find(n); if (!it) throw new Error('no key named "' + n + '" in the vault; vault_list shows the names'); return it; });
+  const cwd = path.resolve(String(o.cwd || '/workspace'));
+  if (!under(cwd, ROOTS) || !fs.existsSync(cwd)) throw new Error('the folder must exist under ' + ROOTS.join(' or '));
+  const timeoutMs = Math.min(RUN_MAX_MS, Math.max(10000, (Number(o.timeout) || 600) * 1000));
+  const reason = String(o.reason || '').slice(0, 500), title = resolveTitle(session);
+  const fp = runFingerprint(items.map((x) => x.id), command, cwd);
+  const keyNames = items.map((x) => x.name).join(', ');
+  const go = async (how) => {
+    need();
+    const r = await execRun(items, command, cwd, timeoutMs);
+    logAdd({ session, title, key: keyNames, command, path: cwd, decision: how + ' · exit ' + r.exit, reason });
+    return Object.assign({ ok: true, decision: how }, r);
+  };
+  const g = runGrants.get(session);
+  if (g && g.has(fp) && key) return go('session (granted before)');
+  const r = { id: String(++reqSeq) + '-' + crypto.randomBytes(3).toString('hex'), type: 'run', session, title,
+    item: { id: 'run', name: keyNames, kind: 'run' }, keys: items.map((x) => x.name), command, cwd, reason, at: Date.now() };
+  const answer = await new Promise((resolve) => {
+    r.resolve = resolve; pending.set(r.id, r);
+    r.timer = setTimeout(() => resolve('timeout'), WAIT_MS);
+  });
+  clearTimeout(r.timer); pending.delete(r.id);
+  if (answer === 'deny' || answer === 'timeout') {
+    logAdd({ session, title, key: keyNames, command, path: cwd, decision: answer, reason });
+    return { ok: false, decision: answer, error: answer === 'deny' ? 'the owner denied running this command' : 'no answer from the owner within ' + Math.round(WAIT_MS / 60000) + ' min' };
+  }
+  if (answer === 'session') { if (!runGrants.has(session)) runGrants.set(session, new Set()); runGrants.get(session).add(fp); }
+  return go(answer);
+}
+
+// the owner's answer to a pending request: once | session | deny (a run: session = this command)
 function decide(id, how) {
   const r = pending.get(String(id || ''));
   if (!r) throw new Error('no such request (answered or timed out)');
@@ -234,6 +369,6 @@ function decide(id, how) {
 }
 
 function init(o) { if (o && typeof o.title === 'function') resolveTitle = o.title; }
-function _reset() { key = null; pending.clear(); grants.clear(); }
+function _reset() { key = null; pending.clear(); grants.clear(); runGrants.clear(); }
 
-module.exports = { init, state, setup, unlock, lock, put, reveal, remove, revoke, log, catalog, request, decide, _reset, FILE };
+module.exports = { init, state, setup, unlock, lock, put, reveal, remove, revoke, log, catalog, request, run, decide, mask, parseEnv, _reset, FILE, WRITTEN };
