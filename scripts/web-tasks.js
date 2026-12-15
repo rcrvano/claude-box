@@ -69,7 +69,8 @@ const BUG_TYPE = /bug|defect|incident|problem/i;
 const BUG_TITLE = /\b(fix|bug|wrong|error|errors|broken|fail|fails|failed|failing|dropped|stopped|missing|leak|leaks|crash|crashes|regression|incorrect|invalid|accepts?|returns?|ignored|not working|doesn'?t|does not)\b/i;
 function branchDesc(title, key) {
   return String(title || '').replace(new RegExp(String(key).replace(/[^\w-]/g, ''), 'ig'), ' ').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').filter(Boolean).slice(0, 5).join('-').slice(0, 40).replace(/-+$/, '') || 'task';
+    .replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean).slice(0, 5)
+    .reduce((acc, w) => (acc && (acc + '-' + w).length > 40 ? acc : acc ? acc + '-' + w : w.slice(0, 40)), '') || 'task';   // whole words only
 }
 function repoRules(repoDir) {
   let md = '';

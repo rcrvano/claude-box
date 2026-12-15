@@ -209,6 +209,7 @@ test('repoBranch: rules in .claude/CLAUDE.md, <ticket-id> templates, a descripti
   assert.strictEqual(rb(d, 'PROJ-7', 's', 'Add a page', 'Bug'), 'fix/PROJ-7-add-a-page', 'the issue type beats the title');
   assert.strictEqual(rb(d, 'PROJ-8', 's', 'PROJ-8 fix: crash', 'Story'), 'feat/PROJ-8-fix-crash', 'the key is not repeated');
   assert.strictEqual(rb(d, '', 'my-slug', 'whatever'), 'my-slug', 'a manual task keeps its slug');
+  assert.strictEqual(rb(d, 'PROJ-9', 's', 'TON transaction status intermittently returns 500'), 'fix/PROJ-9-ton-transaction-status-intermittently', 'cut at a whole word');
   // examples only, no placeholders
   fs.rmSync(path.join(d, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(d, 'CONTRIBUTING.md'), 'e.g. `bugfix/PROJ-1-broken-login` or `feature/PROJ-2`\n');
