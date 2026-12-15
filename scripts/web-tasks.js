@@ -55,28 +55,49 @@ function slugify(key, title) {
 }
 const JIRA_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
 
-// The branch name for a task repo, from THAT repo's own convention: its CLAUDE.md states the
-// branch templates (e.g. "feature/<KEY>-<desc>, bugfix/<KEY>-<desc>" — backend repos differ).
-// Collected prefixes: 'feature' wins when present (the task type is unknown at creation);
-// otherwise the first template the repo declares; no rules -> feature/<KEY> as the default.
-// A repo can also pin it exactly: a line "branch-template: bugfix/{KEY}" in its CLAUDE.md.
-function repoBranch(repoDir, key, slug) {
+// The branch name for a task repo, from THAT repo's own convention (repos differ). The rules are read
+// from the repo's CLAUDE.md, .claude/CLAUDE.md, AGENTS.md and CONTRIBUTING.md: templates such as
+// "fix/<ticket-id>-<short-description>", "feature/{KEY}" or examples such as "feat/PROJ-1858-add-ton".
+// - A pinned line wins: "branch-template: bugfix/{KEY}" (or ".../{KEY}-{desc}").
+// - The prefix: for a bug (the issue type, or a title that reads like one) fix / bugfix; otherwise
+//   feature / feat; otherwise the first one the repo declares (never hotfix / release by guess).
+// - When the repo's template has a part after the key, the branch gets a short description from the
+//   task's title ("fix/PROJ-12-sui-wrong-error-code").
+// No rules -> feature/<KEY>; a manual task (no key) -> its folder slug.
+const RULE_FILES = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md', 'CONTRIBUTING.md', '.github/CONTRIBUTING.md', 'docs/CONTRIBUTING.md'];
+const BUG_TYPE = /bug|defect|incident|problem/i;
+const BUG_TITLE = /\b(fix|bug|wrong|error|errors|broken|fail|fails|failed|failing|dropped|stopped|missing|leak|leaks|crash|crashes|regression|incorrect|invalid|accepts?|returns?|ignored|not working|doesn'?t|does not)\b/i;
+function branchDesc(title, key) {
+  return String(title || '').replace(new RegExp(String(key).replace(/[^\w-]/g, ''), 'ig'), ' ').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').filter(Boolean).slice(0, 5).join('-').slice(0, 40).replace(/-+$/, '') || 'task';
+}
+function repoRules(repoDir) {
+  let md = '';
+  for (const f of RULE_FILES) { try { md += '\n' + fs.readFileSync(path.join(repoDir, f), 'utf8'); } catch (_) {} }
+  return md;
+}
+function repoBranch(repoDir, key, slug, title, type) {
   if (!JIRA_KEY.test(key)) return slug;
-  const prefixes = [];
-  try {
-    const md = fs.readFileSync(path.join(repoDir, 'CLAUDE.md'), 'utf8');
-    const pinned = /^\s*branch-template:\s*([\w.-]+)\/(?:\{KEY\}|<KEY>)/m.exec(md);
-    if (pinned) return pinned[1] + '/' + key;
-    const re = /([A-Za-z][\w.-]*)\/(?:<KEY>|\{KEY\}|[A-Z]+-\d+)/g;
-    let m;
-    while ((m = re.exec(md))) {
-      const p = m[1].replace(/[^A-Za-z0-9_-]/g, '');
-      if (p && !prefixes.includes(p)) prefixes.push(p);
-    }
-  } catch (_) {}
-  if (prefixes.includes('feature')) return 'feature/' + key;
-  if (prefixes.length) return prefixes[0] + '/' + key;
-  return 'feature/' + key;
+  const md = repoRules(repoDir);
+  const desc = () => '-' + branchDesc(title, key);
+  const pinned = /^\s*branch-template:\s*([\w.-]+)\/(?:\{KEY\}|<KEY>)(-\S+)?/m.exec(md);
+  if (pinned) return pinned[1] + '/' + key + (pinned[2] ? desc() : '');
+  // prefix/<key placeholder or a real key>[-more]
+  const re = /([A-Za-z][\w.-]*)\/(<[^>\s]*>|\{[^}\s]*\}|[A-Z][A-Z0-9]+-\d+)(-[<{\w])?/g;
+  const found = new Map();   // prefix -> needs a description
+  let m;
+  while ((m = re.exec(md))) {
+    const ph = m[2];
+    if (/^[<{]/.test(ph) && !/key|ticket|issue|jira|id/i.test(ph)) continue;   // <short-description> etc.
+    const p = m[1].replace(/[^A-Za-z0-9_-]/g, '');
+    if (!p || /^(https?|www)$/i.test(p)) continue;
+    found.set(p, found.get(p) || !!m[3]);
+  }
+  if (!found.size) return 'feature/' + key;
+  const bug = type ? BUG_TYPE.test(String(type)) : BUG_TITLE.test(String(title || ''));
+  const order = bug ? ['fix', 'bugfix', 'bug'] : ['feature', 'feat'];
+  const p = order.find((x) => found.has(x)) || [...found.keys()].find((x) => !/^(hotfix|release)$/i.test(x)) || [...found.keys()][0];
+  return p + '/' + key + (found.get(p) ? desc() : '');
 }
 
 function readMeta(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, META), 'utf8')); } catch (_) { return null; } }
@@ -250,6 +271,7 @@ async function open(o) {
     source: String(o.source || (JIRA_KEY.test(key) ? 'jira' : 'manual')).slice(0, 40),
     text: String(o.text || '').slice(0, 20000), branch: JIRA_KEY.test(key) ? 'feature/' + key : slug, repos: [], created: Date.now(), archived: false,
   };
+  if (o.type) meta.type = String(o.type).slice(0, 40);   // the issue type (Bug, Story…): picks fix/ vs feature/
   writeMeta(dir, meta);
   const want = (Array.isArray(o.repos) ? o.repos : []).filter(Boolean).slice(0, 10);
   const errors = [];
@@ -257,9 +279,10 @@ async function open(o) {
     const label = typeof w === 'object' ? String(w.url || '') : String(w);
     try {
       const r = typeof w === 'object' ? await ensureBase(w.url) : String(w);
-      meta.repos.push(await cutClone(r, path.join(dir, safeName(r)), repoBranch(path.join(REPOS, r), key, slug)));
+      meta.repos.push(await cutClone(r, path.join(dir, safeName(r)), repoBranch(path.join(REPOS, r), key, slug, meta.title, o.type)));
     } catch (e) { errors.push(label + ': ' + e.message); }
   }
+  if (meta.repos.length) meta.branch = meta.repos[0].branch;   // the repos' own convention, not the default
   writeMeta(dir, meta); writeGuide(dir, meta);
   return Object.assign({ created: true, errors }, await describe(dir, meta));
 }
@@ -351,7 +374,7 @@ async function addRepos(slug, names) {
       throw new Error('no base repo "' + w + '": give owner/name or a git URL');
     const n = typeof w === 'object' ? await ensureBase(w.url) : w;
     if ((meta.repos || []).some((r) => r.name === n)) continue;
-    meta.repos.push(await cutClone(n, path.join(dir, safeName(n)), repoBranch(path.join(REPOS, n), meta.key, meta.branch)));
+    meta.repos.push(await cutClone(n, path.join(dir, safeName(n)), repoBranch(path.join(REPOS, n), meta.key, meta.branch, meta.title, meta.type)));
     writeMeta(dir, meta);
   }
   writeMeta(dir, meta); writeGuide(dir, meta); return describe(dir, meta);
@@ -407,4 +430,4 @@ function taskRepoDirs(cwd) {
   return (meta.repos || []).map((r) => path.join(cwd, r.name)).filter((d) => isRepo(d));
 }
 
-module.exports = { refreshGuides, syncBases, startSync, taskRepoDirs, isWorktree, list, open, archive, reopen, addRepos, refresh, forget, addRepo, slugify, remoteId, repoRef, ensureBase, TASKS, REPOS };
+module.exports = { repoBranch, refreshGuides, syncBases, startSync, taskRepoDirs, isWorktree, list, open, archive, reopen, addRepos, refresh, forget, addRepo, slugify, remoteId, repoRef, ensureBase, TASKS, REPOS };

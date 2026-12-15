@@ -139,7 +139,7 @@ test('branch rules come from each repo\'s own CLAUDE.md (repos differ): pinned l
   const pin = await tasks.open({ key: 'PROJ-990', title: 'Pinned', repos: ['api2'] });
   assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(pin.path, 'api2')), 'hotfix/PROJ-990', 'the pinned branch-template wins');
   const tmpl = await tasks.open({ key: 'PROJ-991', title: 'Templates', repos: ['api3'] });
-  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(tmpl.path, 'api3')), 'feature/PROJ-991', 'feature wins when the repo lists it among templates');
+  assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(tmpl.path, 'api3')), 'feature/PROJ-991-templates', 'feature wins for a non-bug, with the description its template asks for');
   const none = await tasks.open({ key: 'PROJ-992', title: 'No rules', repos: ['api'] });   // api has no CLAUDE.md rules
   assert.strictEqual(G(['rev-parse', '--abbrev-ref', 'HEAD'], path.join(none.path, 'api')), 'feature/PROJ-992', 'the default when the repo states nothing');
   for (const tk of [pin, tmpl, none]) { try { tasks.forget(tk.slug); } catch (_) {} }
@@ -191,4 +191,28 @@ test('Add repo input: base name, owner/name and URLs; an unknown bare name is re
   await assert.rejects(tasks.addRepos(t.slug, [{ url: 'file://' + remote }]), /unsupported git URL/);
   const ok = await tasks.addRepos(t.slug, ['api']);
   assert.deepStrictEqual(ok.repos.map((r) => r.name), ['api']);
+});
+
+test('repoBranch: rules in .claude/CLAUDE.md, <ticket-id> templates, a description, fix/ for bugs', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-'));
+  fs.mkdirSync(path.join(d, '.claude'));
+  fs.writeFileSync(path.join(d, '.claude', 'CLAUDE.md'), [
+    'All branches MUST follow this naming convention: `<type>/<ticket-id>-<short-description>`',
+    '- **Feature branches**: `feat/<ticket-id>-<short-description>` - merge target: `main`',
+    '  - Example: `feat/PROJ-1858-add-ton-support`',
+    '- **Bug-fix branches**: `fix/<ticket-id>-<short-description>`',
+    '- **Hot-fix branches**: `hotfix/<ticket-id>-<short-description>`',
+    '- Docs: `docs/<short-description>`', 'See https://example.com/PROJ-1 for more.'].join('\n'));
+  const rb = tasks.repoBranch;
+  assert.strictEqual(rb(d, 'PROJ-2435', 's', 'Sui wrong error code'), 'fix/PROJ-2435-sui-wrong-error-code');
+  assert.strictEqual(rb(d, 'PROJ-2465', 's', 'validate email addresses for signup and invite forms'), 'feat/PROJ-2465-validate-email-addresses-for-signup');
+  assert.strictEqual(rb(d, 'PROJ-7', 's', 'Add a page', 'Bug'), 'fix/PROJ-7-add-a-page', 'the issue type beats the title');
+  assert.strictEqual(rb(d, 'PROJ-8', 's', 'PROJ-8 fix: crash', 'Story'), 'feat/PROJ-8-fix-crash', 'the key is not repeated');
+  assert.strictEqual(rb(d, '', 'my-slug', 'whatever'), 'my-slug', 'a manual task keeps its slug');
+  // examples only, no placeholders
+  fs.rmSync(path.join(d, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'CONTRIBUTING.md'), 'e.g. `bugfix/PROJ-1-broken-login` or `feature/PROJ-2`\n');
+  assert.strictEqual(rb(d, 'PROJ-3', 's', 'Login fails on Safari'), 'bugfix/PROJ-3-login-fails-on-safari');
+  assert.strictEqual(rb(d, 'PROJ-4', 's', 'New dashboard'), 'feature/PROJ-4', 'feature/<KEY> without a description, as its example');
+  fs.rmSync(d, { recursive: true, force: true });
 });
