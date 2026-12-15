@@ -49,3 +49,36 @@ test('box_sessions lists stopped sessions too, box_send reports a wake-up', asyn
   assert.deepStrictEqual(s.body, { session: 'ClickHouse', text: 'reward types?', from: 'me' });
   assert.strictEqual(s.token, 'T');
 });
+
+test('box_new_session starts a session in a task folder and says where', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-mcp-new-'));
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', '.cb-api-token'), 'T');
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', (d) => { b += d; });
+    req.on('end', () => {
+      seen.push({ url: req.url, body: JSON.parse(b || '{}') });
+      res.end(JSON.stringify({ ok: true, token: 'n1', cwd: '/workspace/tasks/proj-1-fix',
+        task: { slug: 'proj-1-fix', created: true, branch: 'feature/PROJ-1', repos: ['api'], errors: ['web: no such repo'] } }));
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const m = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'cb-mcp.js')], {
+    env: Object.assign({}, process.env, { HOME: home, WEB_TERMINAL_PORT: String(srv.address().port), CB_SESSION: 'me' }) });
+  let out = '', got = null;
+  const done = new Promise((resolve) => m.stdout.on('data', (d) => {
+    out += d; const i = out.indexOf('\n'); if (i >= 0) { got = JSON.parse(out.slice(0, i)); resolve(); }
+  }));
+  m.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'box_new_session', arguments: {
+    prompt: 'Fix it', title: 'PROJ-1', task: { key: 'PROJ-1', title: 'fix', repos: ['api', 'https://example.com/acme/web.git'] } } } }) + '\n');
+  await done;
+  m.kill(); srv.close(); fs.rmSync(home, { recursive: true, force: true });
+  const t = got.result.content[0].text;
+  assert.match(t, /Started "PROJ-1" \[n1\] in \/workspace\/tasks\/proj-1-fix \(task folder proj-1-fix, new, branch feature\/PROJ-1, repos: api\)/);
+  assert.match(t, /Repo errors: web: no such repo/);
+  assert.strictEqual(seen[0].url, '/chat/api/new');
+  assert.deepStrictEqual(seen[0].body.task, { key: 'PROJ-1', title: 'fix', repos: ['api', { url: 'https://example.com/acme/web.git' }] });
+  assert.strictEqual(seen[0].body.from, 'me');
+  assert.strictEqual(seen[0].body.prompt, 'Fix it');
+});

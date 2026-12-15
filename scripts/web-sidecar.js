@@ -752,7 +752,15 @@ const handler = (req, res) => {
       if (req.method !== 'POST') { json(res, 405, { ok: false }); return; }
       readJson(req, 256 << 10, (o) => {
         if (!o) { json(res, 400, { ok: false, error: 'bad request' }); return; }
-        ok(chat.apiNew(o).then((r) => {
+        // task: make (or reuse) the task folder first and start there (cb-mcp box_new_session)
+        const prep = o.task && typeof o.task === 'object'
+          ? (tasks ? tasks.open(o.task) : Promise.reject(new Error('tasks module not loaded'))).then((t) => {
+            o.cwd = t.path;
+            o.taskInfo = { slug: t.slug, created: t.created, branch: t.branch, repos: (t.repos || []).map((x) => x.name), errors: t.errors || [] };
+          })
+          : Promise.resolve();
+        ok(prep.then(() => chat.apiNew(o)).then((r) => {
+          if (o.taskInfo) r.task = o.taskInfo;
           if (o.category) {        // file the session under a sidebar category (created if missing)
             const c = readCats(), name = String(o.category).slice(0, 80);
             let cat = c.cats.find((x) => x.name === name);

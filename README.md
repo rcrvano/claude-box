@@ -171,7 +171,9 @@ hand. Everything stays in `~/.claude/knowledge/` in the box's home. `WEB_KB=0` t
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message
 as a turn that names the sender, and answers with `SendMessage`. So "ask the ClickHouse session" works even
-when that session has been idle since yesterday.
+when that session has been idle since yesterday. `box_new_session` starts a new one with a first message,
+in a new task folder (a worktree per repo, on the task's branch) when given a task, so one session can hand
+several tasks out, one session each; the new session is told who started it, to report back with `box_send`.
 
 **Vault** (🔐 in the sidebar): your keys for sessions to use: tokens and passwords, whole env files
 (say, the `.env` that runs a project's tests against dev), kubeconfigs and other files, each with a

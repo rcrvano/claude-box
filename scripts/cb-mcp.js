@@ -7,6 +7,8 @@
 //     rewritten); the launcher sees the call in the chat stream and opens the panel.
 //   box_sessions {query?}               every session of the box, running or stopped (ListAgents sees only running ones)
 //   box_send {session, text}            a message for another session; a stopped one is started to read it
+//   box_new_session {prompt, title?, task?, cwd?, mode?}  start a new session (in a new task folder when
+//     task is given: /workspace/tasks/<slug> with a worktree per repo), its first message being prompt
 //   vault_list {}                       the keys in the owner's Vault: names, descriptions, usual places
 //   vault_request {name, reason, path}  ask the owner for one; waits for their answer in the web UI, then
 //     the box writes the key to the path itself (web-vault.js) — the value never comes back here.
@@ -57,6 +59,35 @@ const TOOLS = [{
       text: { type: 'string', description: 'The message.' },
     },
     required: ['session', 'text'],
+  },
+}, {
+  name: 'box_new_session',
+  description: 'Start a new session of this claude-box with a first message, e.g. one session per task when the user ' +
+    'asks to hand several tasks out. With task, a task folder is made first (/workspace/tasks/<slug>, a git worktree ' +
+    'of each repo on the task\'s branch, a CLAUDE.md with the rules; an existing folder for the same key is reused) and ' +
+    'the session starts there. The session shows up in the sidebar and runs on its own; the prompt must carry ' +
+    'everything it needs (what to do, links, limits such as "do not push without asking"). It is told you started ' +
+    'it, so it can report back with box_send. Returns its token (box_send to talk to it later).',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      prompt: { type: 'string', description: 'The first message, written as the user would.' },
+      title: { type: 'string', description: 'The session\'s title in the sidebar (short).' },
+      task: {
+        type: 'object',
+        description: 'Make (or reuse) a task folder and start there.',
+        properties: {
+          key: { type: 'string', description: 'An issue key such as PROJ-123: the branch becomes feature/<KEY>.' },
+          title: { type: 'string', description: 'What the task is.' },
+          url: { type: 'string', description: 'A link to the issue.' },
+          repos: { type: 'array', items: { type: 'string' }, description: 'Repo folder names from /workspace/repos (ls it), or git URLs.' },
+        },
+      },
+      cwd: { type: 'string', description: 'Without task: the folder to start in (default: a fresh folder).' },
+      mode: { type: 'string', enum: ['default', 'acceptEdits', 'plan', 'auto'], description: 'Permission mode (default: the box\'s usual).' },
+      category: { type: 'string', description: 'A sidebar category to file it under (made if missing).' },
+    },
+    required: ['prompt'],
   },
 }, {
   name: 'vault_list',
@@ -148,6 +179,18 @@ async function boxCall(name, args) {
     if (!list.length) return 'No sessions' + (q ? ' match "' + a.query + '"' : '') + '.';
     return list.map((x) => '- ' + (x.title || '(untitled)') + ' [' + x.token + '] · ' + x.state + ' · ' + (x.lastActivity ? ago(x.lastActivity) : '?') + ' · ' + x.cwd).join('\n');
   }
+  if (name === 'box_new_session') {
+    const task = a.task && typeof a.task === 'object' ? Object.assign({}, a.task, {
+      repos: (Array.isArray(a.task.repos) ? a.task.repos : []).map((r) => /^(https?:|git@|ssh:)/.test(String(r)) ? { url: String(r) } : String(r)) }) : null;
+    const o = await api('POST', '/chat/api/new', { prompt: a.prompt, title: a.title, cwd: a.cwd, mode: a.mode, category: a.category,
+      task, from: process.env.CB_SESSION || '' }, 10 * 60 * 1000);
+    if (!o.ok) throw new Error(o.error || 'failed');
+    return 'Started "' + (a.title || o.token) + '" [' + o.token + '] in ' + o.cwd +
+      (o.task ? ' (task folder ' + o.task.slug + (o.task.created ? ', new' : ', existing') + ', branch ' + o.task.branch +
+        (o.task.repos && o.task.repos.length ? ', repos: ' + o.task.repos.join(', ') : ', no repos') + ')' : '') +
+      (o.task && o.task.errors && o.task.errors.length ? '\nRepo errors: ' + o.task.errors.join('; ') : '') +
+      '. It runs on its own; box_send with this token to talk to it.';
+  }
   const o = await api('POST', '/chat/api/send', { session: a.session, text: a.text, from: process.env.CB_SESSION || '' });
   if (!o.ok) throw new Error(o.error || 'failed');
   return 'Sent to "' + o.title + '"' + (o.woke ? ' (it was not running: started it to read the message)' : '') +
@@ -199,7 +242,7 @@ function handle(msg) {
   } else if (method === 'tools/list') reply(id, { tools: TOOLS });
   else if (method === 'tools/call') {
     const name = params && params.name;
-    if (name === 'box_sessions' || name === 'box_send') {
+    if (name === 'box_sessions' || name === 'box_send' || name === 'box_new_session') {
       boxCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
         (e) => reply(id, { content: [{ type: 'text', text: 'claude-box: ' + e.message }], isError: true }));
       return;

@@ -1357,7 +1357,14 @@ async function apiNew(o) {
   const chat = await chatFor({ cwd: o.cwd });
   if (o.mode) await chat.setMode(String(o.mode));
   if (o.title) chat.pendingTitle = String(o.title).slice(0, 80);
-  await chat.send(prompt);
+  // started by another session (cb-mcp box_new_session): say who, so it can report back
+  let from = '';
+  if (o.from) {
+    const fr = registry.list().find((r) => r.token === o.from || r.name === o.from);
+    from = '[This session was started by the session "' + ((fr && (fr.title || fr.name)) || o.from) + '" through claude-box. ' +
+      'To report back to it, use the box_send tool with session "' + ((fr && fr.token) || o.from) + '".]\n\n';
+  }
+  await chat.send(from + prompt);
   for (let i = 0; i < 300 && !chat.token; i++) await new Promise((r) => setTimeout(r, 100));   // init -> registry
   if (!chat.token) throw new Error('session did not start in 30s');
   return { token: chat.token, cid: chat.cid, cwd: chat.cwd };
