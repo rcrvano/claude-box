@@ -104,7 +104,8 @@ function decide(input) {
 function message(why) {
   return 'Blocked by claude-box: ' + why + '. Secret files must not be read into the session (their content would go into ' +
     'the transcript and to the model). Use the file without reading it: run the program that loads it itself, or, for keys ' +
-    'from the Vault, run the command with vault_run (the box injects the keys and masks them in the output). Do not look ' +
+    'from the Vault, run the command with vault_run (the box injects the keys and masks them in the output). To see which ' +
+    'variables an env file sets and where hosts and ports point, call env_check {path} (secret values stay hidden). Do not look ' +
     'for another way to read it; if you really need a value, ask the user.';
 }
 // the PreToolUse answer, for the SDK hook and the command hook alike

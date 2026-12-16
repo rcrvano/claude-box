@@ -14,6 +14,8 @@
 //     the box writes the key to the path itself (web-vault.js) — the value never comes back here.
 //   vault_run {keys, command, reason, timeout?}  run a command with keys in its environment: the owner
 //     allows the exact command; the output comes back with every value masked (for run-only keys).
+//   env_check {path}                    an env file's variable names, with only hosts / ports / flags shown
+//     (env-check.js): what a session may know about an env file it is not allowed to read
 //   kb_search {query}                   the owner's knowledge base (web-kb.js): entries matching the words
 //   kb_read {id | topic}                one entry, or every entry of a topic; no arguments: the index
 // Snapshots: ~/.claude/web-artifacts/<16 hex of the path's sha1>/<epoch ms>-<6 hex>.<ext>
@@ -133,6 +135,14 @@ const TOOLS = [{
     },
     required: ['keys', 'command', 'reason'],
   },
+}, {
+  name: 'env_check',
+  description: 'See what an env file (.env, .env.test...) sets without reading it (reading env files is blocked): ' +
+    'every variable\'s name and whether it is empty; the value only of non-secret places and switches (*_HOST, ' +
+    '*_PORT, *_DB, NODE_ENV, true/false); for a URL only scheme, host and port. Passwords, tokens and keys are ' +
+    'never shown. Use it to check that a variable is there or where a database, cache or queue points. Files the ' +
+    'Vault wrote are refused.',
+  inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'The env file, absolute or relative to this session\'s folder.' } }, required: ['path'] },
 }, {
   name: 'kb_search',
   description: 'Search the owner\'s knowledge base, learned from their past sessions: how tasks go end to end, the ' +
@@ -283,6 +293,11 @@ function handle(msg) {
     if (name === 'kb_search' || name === 'kb_read') {
       try { reply(id, { content: [{ type: 'text', text: kbCall(name, params.arguments) }] }); }
       catch (e) { reply(id, { content: [{ type: 'text', text: 'Knowledge base: ' + e.message }], isError: true }); }
+      return;
+    }
+    if (name === 'env_check') {
+      try { reply(id, { content: [{ type: 'text', text: require('./env-check.js').envCheck(params.arguments && params.arguments.path, process.cwd()) }] }); }
+      catch (e) { reply(id, { content: [{ type: 'text', text: 'env_check: ' + e.message }], isError: true }); }
       return;
     }
     if (name !== 'show_artifact') { fail(id, -32602, 'unknown tool: ' + name); return; }

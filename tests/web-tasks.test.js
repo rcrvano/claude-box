@@ -193,6 +193,37 @@ test('Add repo input: base name, owner/name and URLs; an unknown bare name is re
   assert.deepStrictEqual(ok.repos.map((r) => r.name), ['api']);
 });
 
+test('local files: an ignored .env of the base copy goes into new worktrees, .worktreeinclude picks more', async () => {
+  const base = path.join(tasks.REPOS, 'api');
+  fs.appendFileSync(path.join(base, '.git', 'info', 'exclude'), '.env\n.env.test\nconfig/*.local.json\n');
+  fs.writeFileSync(path.join(base, '.env'), 'A=1\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(base, 'README.md'), 'a tracked file, never copied over\n');
+  const t = await tasks.open({ title: 'local env', repos: ['api'] });
+  const wt = path.join(t.path, 'api');
+  assert.strictEqual(fs.readFileSync(path.join(wt, '.env'), 'utf8'), 'A=1\n');
+  assert.strictEqual(fs.statSync(path.join(wt, '.env')).mode & 0o777, 0o600, 'the mode is kept');
+  assert.strictEqual(fs.readFileSync(path.join(wt, 'README.md'), 'utf8'), 'hello\n', 'tracked files come from git');
+  assert.ok(!fs.existsSync(path.join(wt, '.env.test')), 'without .worktreeinclude only .env');
+  // .worktreeinclude: more files, globs; never a tracked file, never over one already there
+  fs.writeFileSync(path.join(base, '.worktreeinclude'), '# local files\n.env\n.env.test\nconfig/*.local.json\nREADME.md\n../outside\n');
+  fs.writeFileSync(path.join(base, '.env.test'), 'T=1\n');
+  fs.mkdirSync(path.join(base, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'config', 'db.local.json'), '{}');
+  fs.writeFileSync(path.join(wt, '.env'), 'MINE=1\n');
+  assert.deepStrictEqual((await tasks.copyLocal(base, wt)).sort(), ['.env.test', 'config/db.local.json']);
+  assert.strictEqual(fs.readFileSync(path.join(wt, '.env'), 'utf8'), 'MINE=1\n', 'a file already there stays');
+  // tasks opened before the file was in the base copy get it at the next start
+  fs.rmSync(path.join(wt, '.env.test'));
+  await tasks.fillLocal();
+  assert.ok(fs.existsSync(path.join(wt, '.env.test')));
+  assert.match(fs.readFileSync(path.join(t.path, 'CLAUDE.md'), 'utf8'), /env_check \{path\}/);
+  for (const f of ['.env', '.env.test', '.worktreeinclude']) fs.rmSync(path.join(base, f));
+  fs.rmSync(path.join(base, 'config'), { recursive: true });
+  G(['checkout', '-q', '--', 'README.md'], base);
+  await tasks.archive(t.slug);                                          // copied files are ignored: still clean
+  tasks.forget(t.slug);
+});
+
 test('repoBranch: rules in .claude/CLAUDE.md, <ticket-id> templates, a description, fix/ for bugs', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-'));
   fs.mkdirSync(path.join(d, '.claude'));

@@ -180,6 +180,59 @@ async function defaultBranch(base) {
   return (await gitOut(['-C', base, 'rev-parse', '--abbrev-ref', 'HEAD'])) || 'main';
 }
 
+// Files git does not keep that a worktree needs to run (.env and the like), copied from the base copy:
+// its .worktreeinclude lists them (a path per line, relative to the repo root, "*" matching within one
+// path part, "#" comments), or just .env when there is none. Only git-ignored regular files up to 1 MB,
+// never over a file already there. The bytes are copied, never read into anything a session sees.
+const LOCAL_DEFAULT = ['.env'];
+const LOCAL_MAX = 1 << 20;
+function localPatterns(base) {
+  let t; try { t = fs.readFileSync(path.join(base, '.worktreeinclude'), 'utf8'); } catch (_) { return LOCAL_DEFAULT; }
+  return t.split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#') && !x.startsWith('!'))
+    .map((x) => x.replace(/^\/+|\/+$/g, '')).filter((x) => x && !x.split('/').some((p) => p === '..' || p === '.git'));
+}
+function expandLocal(base, pat) {
+  let cur = [''];
+  for (const seg of pat.split('/')) {
+    const next = [];
+    for (const c of cur) {
+      if (!seg.includes('*')) { next.push(c ? c + '/' + seg : seg); continue; }
+      const re = new RegExp('^' + seg.replace(/[.+^${}()|[\]\\?]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
+      let names = []; try { names = fs.readdirSync(path.join(base, c)); } catch (_) {}
+      for (const n of names) if (n !== '.git' && re.test(n)) next.push(c ? c + '/' + n : n);
+    }
+    cur = next;
+  }
+  return cur;
+}
+async function copyLocal(base, dir) {
+  const done = [];
+  if (!isRepo(base) || !isRepo(dir)) return done;
+  const rels = [...new Set(localPatterns(base).flatMap((p) => expandLocal(base, p)))].slice(0, 50);
+  for (const rel of rels) {
+    const src = path.join(base, rel), dst = path.join(dir, rel);
+    let st; try { st = fs.lstatSync(src); } catch (_) { continue; }
+    if (!st.isFile() || st.size > LOCAL_MAX) continue;
+    try { fs.lstatSync(dst); continue; } catch (_) {}                                 // already there: theirs
+    if (!(await gitOk(['-C', base, 'check-ignore', '-q', '--', rel]))) continue;     // tracked or not ignored
+    try {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL); fs.chmodSync(dst, st.mode & 0o777);
+      done.push(rel);
+    } catch (_) {}
+  }
+  return done;
+}
+// once a start: what open tasks are missing (made before this, or before the file was in the base copy)
+async function fillLocal() {
+  for (const d of taskDirs()) {
+    const m = readMeta(d); if (!m || m.archived) continue;
+    for (const r of m.repos || []) {
+      try { await copyLocal(path.join(REPOS, safeName(r.name)), path.join(d, safeName(r.name))); } catch (_) {}
+    }
+  }
+}
+
 // a worktree of repos/<repo> at dir on `branch`: the branch if the base has it (reopen, or a
 // branch pushed by someone), otherwise a new one from the base's freshest origin/<default>.
 async function cutClone(repo, dir, branch) {
@@ -189,15 +242,18 @@ async function cutClone(repo, dir, branch) {
   await gitOk(['-C', base, 'fetch', '-q', '--prune', 'origin'], { timeout: 120000 }); // best effort (needs creds)
   if (await gitOk(['-C', base, 'rev-parse', '--verify', '-q', 'refs/heads/' + branch])) {
     await git(['-C', base, 'worktree', 'add', '-q', dir, branch]);
+    await copyLocal(base, dir);
     return { name: repo, branch, base: 'saved' };
   }
   if (await gitOk(['-C', base, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/' + branch])) {
     await git(['-C', base, 'worktree', 'add', '-q', '--track', '-b', branch, dir, 'origin/' + branch]);
+    await copyLocal(base, dir);
     return { name: repo, branch, base: 'origin/' + branch };
   }
   const def = await defaultBranch(base);
   const from = (await gitOut(['-C', base, 'rev-parse', '--verify', '-q', 'origin/' + def])) || (await git(['-C', base, 'rev-parse', 'HEAD']));
   await git(['-C', base, 'worktree', 'add', '-q', '--no-track', '-b', branch, dir, from]);
+  await copyLocal(base, dir);
   return { name: repo, branch, base: 'origin/' + def };
 }
 
@@ -216,6 +272,7 @@ function writeGuide(dir, meta) {
     '- Change code only inside these subfolders. /workspace/repos holds the shared base copies: never edit, commit or check out branches there.',
     '- Every repository has its own CLAUDE.md, .claude/ settings and skills. Inside a repository follow its rules, not another repository\'s.',
     '- Commit, push and open the pull request in each repository separately, on the task\'s branch.',
+    '- Files git does not keep (.env, or what the base copy\'s .worktreeinclude lists) were copied here from /workspace/repos/<repo> when the folder was made. To see what an env file sets, call env_check {path}: names, hosts and ports, never secret values. Never read it yourself: the box blocks it. If a variable is missing or wrong, tell the user which one: they fix the file in /workspace/repos/<repo>, and new tasks get it.',
     '- Other tasks may work on the same repositories at the same time in their own folders; do not touch them.',
     '- To work on another repository, ask the user to add it to the task: the task row "⋯" menu > Add repo, then type the repo name, owner/name or a git URL. It appears here as a new folder on the task branch.', '',
     'Tools of this box (the claude-box MCP server):',
@@ -419,6 +476,8 @@ function refreshGuides() {
 function startSync() {
   if (syncTimer) return;
   try { refreshGuides(); } catch (_) {}
+  const fill = setTimeout(() => fillLocal().catch(() => {}), 5000);
+  if (fill.unref) fill.unref();
   const first = setTimeout(() => syncBases().catch(() => {}), 60000);
   if (first.unref) first.unref();
   syncTimer = setInterval(() => syncBases().catch(() => {}), SYNC_MIN * 60000);
@@ -431,4 +490,4 @@ function taskRepoDirs(cwd) {
   return (meta.repos || []).map((r) => path.join(cwd, r.name)).filter((d) => isRepo(d));
 }
 
-module.exports = { repoBranch, refreshGuides, syncBases, startSync, taskRepoDirs, isWorktree, list, open, archive, reopen, addRepos, refresh, forget, addRepo, slugify, remoteId, repoRef, ensureBase, TASKS, REPOS };
+module.exports = { copyLocal, fillLocal, repoBranch, refreshGuides, syncBases, startSync, taskRepoDirs, isWorktree, list, open, archive, reopen, addRepos, refresh, forget, addRepo, slugify, remoteId, repoRef, ensureBase, TASKS, REPOS };
