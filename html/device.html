@@ -253,9 +253,16 @@
   }
   function feedVideo(b) {                           // b: Uint8Array chunk of the video socket
     ST.vbuf = ST.vbuf ? (function (a, b2) { const o = new Uint8Array(a.length + b2.length); o.set(a); o.set(b2, a.length); return o; })(ST.vbuf, b) : b;
+    if (!ST.hexDumped && b.length) {
+      ST.hexDumped = true;
+      let hex = '';
+      for (let i = 0; i < Math.min(b.length, 120); i++) hex += b[i].toString(16).padStart(2, '0') + ' ';
+      slog('first message (' + b.length + 'b) hex:', hex);
+      slog('as text:', String.fromCharCode.apply(null, Array.from(b.subarray(0, Math.min(b.length, 90)))));
+    }
     const u8 = ST.vbuf;
     if (u8.length < 64 + 12) return;
-    if (!dW) { dW = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 8); dH = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 12); cv.width = dW; cv.height = dH; }
+    if (!dW) { if (u8.length < 80) { slog('feedVideo: waiting for the header, have', u8.length, 'of 80'); return; } dW = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 8); dH = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 12); cv.width = dW; cv.height = dH; slog('header parsed:', dW, 'x', dH); }
     let pos = 64 + 12;                              // device name (64) + codec meta (codec 4, w 4, h 4)
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteOffset + u8.length);
     while (u8.length - pos >= 17) {
@@ -275,6 +282,7 @@
         slog('configuring decoder with', codec, 'annexb');
         ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { slog('decoder error:', e.message); $('info').textContent = 'decoder: ' + e.message; stopStream('closed', true); } });
         ST.decoder.configure({ codec: codec, avc: { format: 'annexb' }, optimizeForLatency: true });
+          try { ST.decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data: data })); } catch (e) { slog('config decode:', e.message); }
         continue;
       }
       if (!ST.decoder) { ST.vbuf = u8.subarray(pos); pos = 0; continue; }
@@ -282,7 +290,7 @@
       const key = nals.includes(5) || nals.includes(7);
       try {
         ST.decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round(pts / 1000), data: key && ST.config ? concat2(ST.config, data) : data }));
-      } catch (_) {}
+      } catch (e) { slog('frame decode error:', e.message); }
       ST.vbuf = new Uint8Array(0); pos = 0;
     }
   }
@@ -312,7 +320,7 @@
       if (b[0] === 0) feedVideo(b.subarray(1));
     };
     ws.onopen = () => { slog('ws open'); };
-    ws.onmessage = (e) => { if (typeof e.data === 'string') slog('text frame:', e.data.slice(0, 160)); };
+    // dup onmessage removed: it overwrote the video handler (black screen fix)
     ws.onclose = (e) => { slog('ws closed, code', e.code, 'was', e.type); if (ST.ws === ws) stopStream('closed', true); };
     ws.onerror = (e) => { slog('ws error'); };
   }
