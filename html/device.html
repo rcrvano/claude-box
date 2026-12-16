@@ -177,7 +177,7 @@
   // [type][size][pts][data]), ch 2: control events from the device; text frames are JSON status.
   // Control to the device (channel 1): scrcpy control messages, all big-endian.
   const cv = $('cv'), vctx = cv.getContext('2d');
-  const ST = { ws: null, vbuf: null, config: null, decoder: null, logs: [], auto: true };
+  const ST = { ws: null, vbuf: null, config: null, decoder: null, logs: [], auto: true, voff: 0 };
   const slog = (...a) => { try { console.log('[stream]', ...a); } catch (_) {} };
   const AKEY = { Enter: 66, Backspace: 67, Delete: 112, Tab: 61, Escape: 111, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123 };
   let dW = 0, dH = 0, vframes = [], vfpsT = 0;
@@ -253,46 +253,61 @@
   }
   function feedVideo(b) {                           // b: Uint8Array chunk of the video socket
     ST.vbuf = ST.vbuf ? (function (a, b2) { const o = new Uint8Array(a.length + b2.length); o.set(a); o.set(b2, a.length); return o; })(ST.vbuf, b) : b;
-    if (!ST.hexDumped && b.length) {
-      ST.hexDumped = true;
-      let hex = '';
-      for (let i = 0; i < Math.min(b.length, 120); i++) hex += b[i].toString(16).padStart(2, '0') + ' ';
-      slog('first message (' + b.length + 'b) hex:', hex);
-      slog('as text:', String.fromCharCode.apply(null, Array.from(b.subarray(0, Math.min(b.length, 90)))));
-    }
     const u8 = ST.vbuf;
-    if (u8.length < 64 + 12) return;
-    if (!dW) { if (u8.length < 80) { slog('feedVideo: waiting for the header, have', u8.length, 'of 80'); return; } dW = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 8); dH = new DataView(u8.buffer, u8.byteOffset).getUint32(64 + 12); cv.width = dW; cv.height = dH; slog('header parsed:', dW, 'x', dH); }
-    let pos = 64 + 12;                              // device name (64) + codec meta (codec 4, w 4, h 4)
-    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteOffset + u8.length);
-    while (u8.length - pos >= 17) {
-      const type = u8[pos];
-      const size = Number(dv.getBigUint64(pos + 1));
-      const pts = Number(dv.getBigUint64(pos + 9));
-      if (u8.length - pos - 17 < size) break;
-      const data = u8.subarray(pos + 17, pos + 17 + size);
-      pos += 17 + size;
-      slog('frame type', type, 'size', size, 'pts', pts, 'decoded?', !!ST.decoder);
-      if (type === 0 && !ST.decoder && window.VideoDecoder) {    // configuration packet (SPS+PPS, AnnexB)
-        const sps = (nalTypes(data).indexOf(7) >= 0);
-        const first = data[(data[0] === 0 && data[1] === 0) ? (data[2] === 1 ? 3 : 4) : 0];
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.length);
+    if (!ST.voff) {                                 // locate the codec id ('h264') — the meta start
+      for (let i = 0; i + 4 <= u8.length && i < 100; i++) {
+        if (u8[i] === 0x68 && u8[i + 1] === 0x32 && u8[i + 2] === 0x36 && u8[i + 3] === 0x34) {
+          ST.voff = i + 12;                         // codec(4) + width(4) + height(4)
+          dW = dv.getUint32(i + 4); dH = dv.getUint32(i + 8);
+          cv.width = dW; cv.height = dH;
+          slog('header parsed:', dW, 'x', dH, 'codec at', i);
+          break;
+        }
+      }
+      if (!ST.voff) { slog('waiting for codec meta, have', u8.length); ST.vbuf = u8; return; }
+    }
+    let pos = ST.voff;
+    while (u8.length - pos >= 12) {
+      const flags = dv.getBigUint64(pos);           // pts + flags: bit63 = config, bit62 = key
+      const size = dv.getUint32(pos + 8);
+      if (u8.length - pos - 12 < size) break;
+      const data = u8.subarray(pos + 12, pos + 12 + size);
+      pos += 12 + size;
+      const config = !!(flags & 1n << 63n), key = config || !!(flags & 1n << 62n);
+      const pts = flags & ~(1n << 63n) & ~(1n << 62n);
+      if (!ST.decoder && config && window.VideoDecoder) {    // configuration packet: SPS+PPS, AnnexB
         const off = (data[0] === 0 && data[1] === 0) ? (data[2] === 1 ? 3 : 4) : 0;
         const codec = 'avc1.' + data[off + 1].toString(16).padStart(2, '0') + data[off + 2].toString(16).padStart(2, '0') + data[off + 3].toString(16).padStart(2, '0');
-        ST.config = data;
-        slog('configuring decoder with', codec, 'annexb');
-        ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { slog('decoder error:', e.message); $('info').textContent = 'decoder: ' + e.message; stopStream('closed', true); } });
-        ST.decoder.configure({ codec: codec, avc: { format: 'annexb' }, optimizeForLatency: true });
-          try { ST.decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data: data })); } catch (e) { slog('config decode:', e.message); }
-        continue;
+        slog('configuring decoder with', codec, 'annexb,', data.length, 'bytes');
+        ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { slog('decoder error:', e.message); $('info').textContent = 'decoder: ' + e.message; stopStream('decoder error', true); } });
+                // AnnexB SPS/PPS -> AVCC extradata (Chrome requires the description for avc1)
+        let ex = [1, data[off+1] || 66, data[off+2] || 0, data[off+3] || 40, 225, 1];
+        let i0 = off + 4; let nals = [];
+        while (i0 < data.length) {
+          let sc = 0;
+          if (i0 + 3 <= data.length && data[i0] === 0 && data[i0+1] === 0 && data[i0+2] === 1) sc = 3;
+          else if (i0 + 4 <= data.length && data[i0] === 0 && data[i0+1] === 0 && data[i0+2] === 0 && data[i0+3] === 1) sc = 4;
+          if (!sc) { i0++; continue; }
+          let j = i0 + sc;
+          while (j + 3 <= data.length && !(data[j] === 0 && data[j+1] === 0 && (data[j+2] === 1 || (data[j+2] === 0 && data[j+3] === 1)))) j++;
+          nals.push(data.subarray(i0 + sc, j));
+          i0 = j;
+        }
+        nals.forEach(function (nal, idx) {
+          if (idx > 0) ex.push(1);
+          ex.push((nal.length >> 8) & 255, nal.length & 255);
+          for (let q = 0; q < nal.length; q++) ex.push(nal[q]);
+        });
+        ST.decoder.configure({ codec: codec, avc: { format: 'annexb' }, description: new Uint8Array(ex), optimizeForLatency: true });
       }
       if (!ST.decoder) { ST.vbuf = u8.subarray(pos); pos = 0; continue; }
-      const nals = nalTypes(data);
-      const key = nals.includes(5) || nals.includes(7);
+      const keyNal = (data[0] === 0 && data[1] === 0 && (data[3] === 0x67 || data[4] === 0x67 || data[data.length - 1] === 0x67)) || nalTypes(data).includes(5);
       try {
-        ST.decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round(pts / 1000), data: key && ST.config ? concat2(ST.config, data) : data }));
-      } catch (e) { slog('frame decode error:', e.message); }
-      ST.vbuf = new Uint8Array(0); pos = 0;
+        ST.decoder.decode(new EncodedVideoChunk({ type: key || keyNal ? 'key' : 'delta', timestamp: Math.round(Number(pts & ~(1n << 63n) & ~(1n << 62n)) / 1000), data: data }));
+      } catch (e) { slog('decode submit error:', e.message); }
     }
+    ST.vbuf = u8.subarray(pos);
   }
   function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
 
@@ -302,7 +317,7 @@
     say('');
     scr.classList.add('hidden'); cv.classList.add('on');
     $('stream').textContent = '■ Stop';
-    dW = 0; dH = 0; ST.vbuf = null; ST.config = null; ST.decoder = null;
+    dW = 0; dH = 0; ST.vbuf = null; ST.config = null; ST.decoder = null; ST.voff = 0;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(proto + '://' + location.host + '/device/ws?serial=' + encodeURIComponent(serial) + '&maxSize=800&maxFps=30&bitRate=8');
     ws.binaryType = 'arraybuffer';
