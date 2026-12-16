@@ -6266,10 +6266,10 @@ function renderRepos(){
 }
 // the newest session started in the task folder, or a new chat there with the task as a draft
 // the first message of a task's session, put into the message box (the user sends it): a Jira issue
-// gets /jira-check (read the issue, check it against the code, plan); anything else a short brief
+// gets /jira-task (the whole issue: analysis, fix, review, PR, CI); anything else a short brief
 function taskPrompt(t){
   var names=(t.repos||[]).map(function(r){ return r.name; });
-  if(t.key) return '/jira-check '+t.key+names.map(function(n){ return ' --repo '+n; }).join('');
+  if(t.key) return '/jira-task '+t.key+names.map(function(n){ return ' --repo '+n; }).join('');
   return 'Task: '+t.title+(t.url?'\nLink: '+t.url:'')+(t.text?'\n\n'+t.text:'')+
     '\n\n'+(names.length?'Repositories (worktrees in this folder): '+names.join(', ')+'. ':'')+'Read the task, then propose a plan.';
 }
@@ -6375,7 +6375,7 @@ $('raddfrom').addEventListener('submit', function(e){ e.preventDefault(); var f=
 // in the task's session, first thing (its draft says so).
 // ===== New session: pick what the session is about (a Jira issue, a new issue, or just a title),
 // then the repositories it works on. Creates tasks/<slug>/ with a worktree of each repo (web-tasks.js)
-// and opens the session there; for a Jira issue the message box gets /jira-check, the user sends it.
+// and opens the session there; for a Jira issue the message box gets /jira-task, the user sends it.
 var TD={mine:[], recent:[], recentBusy:false, found:null, foundQ:'', busy:false, connected:null, seq:0, timer:null, poll:null,
         pick:null, hl:0, starting:false};
 // "[ABC-12](https://…/browse/ABC-12)" -> {key:'ABC-12', url:…} (the panel's model writes keys like that)
@@ -6667,7 +6667,7 @@ function tdSummary(){
   if(!name){ s.textContent='Name the session to start it'; return; }
   var n=TDR.length;
   s.innerHTML=(n?n+' repositor'+(n>1?'ies':'y')+', a worktree each on the task\'s branch':'No repositories yet (you can add them later)')+
-    (p&&p.key?' · <code>/jira-check '+esc(p.key)+'</code> goes into the message box':'')+
+    (p&&p.key?' · <code>/jira-task '+esc(p.key)+'</code> goes into the message box':'')+
     (TD.slack?' · the Slack thread goes into the message box':'');
 }
 // ---- repositories: a field that opens a list with checkboxes; selected first, then the repos already
