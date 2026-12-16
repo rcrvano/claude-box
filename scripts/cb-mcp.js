@@ -111,7 +111,7 @@ const TOOLS = [{
     type: 'object',
     properties: {
       name: { type: 'string', description: 'The key\'s name, exactly as vault_list shows it.' },
-      reason: { type: 'string', description: 'What you need it for, in one sentence the user will read, e.g. "run the integration tests of api against dev".' },
+      reason: { type: 'string', description: 'What you need it for, in one sentence the user will read, e.g. "run the integration tests of the api against dev".' },
       path: { type: 'string', description: 'Where to write it: absolute, or relative to the session folder (e.g. "api/.env"). Optional when the key has a usual place.' },
     },
     required: ['name', 'reason'],
