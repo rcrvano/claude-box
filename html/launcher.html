@@ -2015,6 +2015,9 @@ var VOICE=(function(){
     var r=new SR(); V.rec=r;
     r.lang=lang; r.interimResults=true; r.continuous=!mobile; r.maxAlternatives=1;
     r.onresult=function(e){
+      // stop() still delivers the last phrase afterwards: by then the message may be sent and the
+      // composer cleared, and writing it would put the old text back (sometimes twice)
+      if(V.rec!==r || V.active!==p) return;
       var interim='', skip=(V.cut && V.cut.rec===r)?V.cut.n:0;
       V.seen=e.results.length;
       for(var i=Math.max(e.resultIndex, skip);i<e.results.length;i++){
