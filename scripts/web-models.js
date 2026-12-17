@@ -1,7 +1,7 @@
 'use strict';
-// Model providers for the box: Claude (claude.ai sign-in), GLM via z.ai, Abliteration and a custom
-// Anthropic-compatible endpoint. Several can be connected at once; every chat session runs with the
-// env of the provider its model belongs to, so one chat can use Claude and the next GLM.
+// Model providers for the box: Claude (claude.ai sign-in), GLM via z.ai, DeepSeek, Abliteration and
+// a custom Anthropic-compatible endpoint. Several can be connected at once; every chat session runs
+// with the env of the provider its model belongs to, so one chat can use Claude and the next GLM.
 //
 //   ~/.claude/web-providers.json   {providers: {glm: {key}, abliteration: {key}, custom: {key, base, model}},
 //                                   default: "claude/claude-opus-5-5"}            mode 600
@@ -27,12 +27,23 @@ const PROVIDERS = {
     { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
     { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }] },
   glm: { label: 'GLM via z.ai', base: 'https://api.z.ai/api/anthropic', models: [{ id: 'GLM-5.3-Flash', label: 'GLM-5.3-Flash' }] },
-  deepseek: { label: 'DeepSeek', base: 'https://api.deepseek.com/anthropic', models: [
-    { id: 'deepseek-chat', label: 'DeepSeek Chat' },
-    { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' }] },
+  // deepseek-flash serves DeepSeek-V4.1-Flash-1214; the [1m] suffix tells Claude Code the model
+  // runs a 1M-token context (the API gets the plain name back). extraEnv follows DeepSeek's own
+  // Claude Code setup guide.
+  deepseek: {
+    label: 'DeepSeek', base: 'https://api.deepseek.com/anthropic',
+    models: [
+      { id: 'deepseek-flash[1m]', label: 'DeepSeek Flash · V4.1-1214 · 1M ctx' },
+      { id: 'deepseek-flash', label: 'DeepSeek Flash' },
+      { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro' }],
+    extraEnv: { CLAUDE_CODE_EFFORT_LEVEL: 'max', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '786432' },
+  },
   abliteration: { label: 'Abliteration', base: 'https://api.abliteration.ai', models: [{ id: 'abliterated-model', label: 'Abliteration' }] },
   custom: { label: 'Custom endpoint', models: [] },
 };
+// env keys a provider sets on top of the standard ANTHROPIC_* set; switching providers must not
+// leak one provider's extras into another's sessions, so they are cleared with PROVIDER_ENV
+const EXTRA_ENV_KEYS = [...new Set(Object.values(PROVIDERS).flatMap((p) => Object.keys(p.extraEnv || {})))];
 const DEFAULT_REF = 'claude/claude-opus-5-5';
 const PROVIDER_ENV = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL',
   'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL'];
@@ -47,6 +58,7 @@ function writeJ(f, o, mode) {
 function detect(base) {
   if (!base) return '';
   if (/z\.ai/.test(base)) return 'glm';
+  if (/deepseek/.test(base)) return 'deepseek';
   if (/abliteration/.test(base)) return 'abliteration';
   return 'custom';
 }
@@ -106,12 +118,13 @@ function resolve(ref) {
 // the env a claude process runs with for that model
 function envFor(sel, base) {
   const e = Object.assign({}, base);
-  PROVIDER_ENV.forEach((k) => delete e[k]);
+  PROVIDER_ENV.concat(EXTRA_ENV_KEYS).forEach((k) => delete e[k]);
   if (!sel || sel.provider === 'claude') return e;
   const c = conf(sel.provider) || {};
   e.ANTHROPIC_BASE_URL = sel.provider === 'custom' ? c.base : (c.from === 'env' && c.base) || PROVIDERS[sel.provider].base;
   e.ANTHROPIC_AUTH_TOKEN = c.key;
   ['OPUS', 'SONNET', 'HAIKU'].forEach((t) => { e[`ANTHROPIC_DEFAULT_${t}_MODEL`] = sel.model; });
+  Object.assign(e, PROVIDERS[sel.provider].extraEnv || {});
   delete e.CLAUDE_CODE_OAUTH_TOKEN;            // the provider's key, not the Claude subscription
   return e;
 }
@@ -122,10 +135,11 @@ function writeConsoleEnv(o) {
   if (!o.default) return;
   const sel = resolve(o.default);
   const lines = ['# written by claude-box (Settings > Models): the default model for console sessions'];
-  lines.push('unset ' + PROVIDER_ENV.join(' '));
+  const envKeys = PROVIDER_ENV.concat(EXTRA_ENV_KEYS);
+  lines.push('unset ' + envKeys.join(' '));
   if (sel && sel.provider !== 'claude') {
     const e = envFor(sel, {});
-    PROVIDER_ENV.forEach((k) => { if (e[k]) lines.push(`export ${k}=${shq(e[k])}`); });
+    envKeys.forEach((k) => { if (e[k]) lines.push(`export ${k}=${shq(e[k])}`); });
     lines.push('unset CLAUDE_CODE_OAUTH_TOKEN');
   } else if (sel) lines.push(`export ANTHROPIC_MODEL=${shq(sel.model)}`);
   try { fs.writeFileSync(ENV_FILE, lines.join('\n') + '\n', { mode: 0o600 }); } catch (_) {}

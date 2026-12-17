@@ -65,3 +65,33 @@ test('the default is written for console sessions; removing a provider resets it
   assert.ok(!/ANTHROPIC_BASE_URL=/.test(env2));
   assert.match(env2, /export ANTHROPIC_MODEL='claude-opus-5-5'/);
 });
+
+test('DeepSeek: detected by base URL, runs with its extra env, [1m] model refs resolve', () => {
+  assert.strictEqual(m.detect('https://api.deepseek.com/anthropic'), 'deepseek');
+  m.setKey('deepseek', 'ds-secret-7777');
+  const l = m.list(true);
+  const ds = l.providers.find((p) => p.id === 'deepseek');
+  assert.strictEqual(ds.connected, true);
+  assert.strictEqual(ds.models[0].id, 'deepseek-flash[1m]');
+  assert.ok(!JSON.stringify(l).includes('ds-secret'), 'the key itself is never listed');
+  const sel = m.resolve('deepseek/deepseek-flash[1m]');
+  assert.strictEqual(sel.model, 'deepseek-flash[1m]');
+  const base = { PATH: '/bin', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000', CLAUDE_CODE_EFFORT_LEVEL: 'low' };
+  const e = m.envFor(sel, base);
+  assert.strictEqual(e.ANTHROPIC_BASE_URL, 'https://api.deepseek.com/anthropic');
+  assert.strictEqual(e.ANTHROPIC_AUTH_TOKEN, 'ds-secret-7777');
+  assert.strictEqual(e.ANTHROPIC_DEFAULT_OPUS_MODEL, 'deepseek-flash[1m]');
+  assert.strictEqual(e.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '786432');
+  assert.strictEqual(e.CLAUDE_CODE_EFFORT_LEVEL, 'max');
+  // another provider must not inherit DeepSeek's extra env
+  const g = m.envFor(m.resolve('glm/GLM-5.3-Flash'), base);
+  assert.strictEqual(g.CLAUDE_CODE_AUTO_COMPACT_WINDOW, undefined);
+  assert.strictEqual(g.CLAUDE_CODE_EFFORT_LEVEL, undefined);
+  // the default written for console sessions exports the extra env too
+  m.setDefault('deepseek/deepseek-flash[1m]');
+  const env = fs.readFileSync(path.join(dir, 'web-provider.env'), 'utf8');
+  assert.match(env, /export ANTHROPIC_BASE_URL='https:\/\/api\.deepseek\.com\/anthropic'/);
+  assert.match(env, /export CLAUDE_CODE_AUTO_COMPACT_WINDOW='786432'/);
+  m.removeKey('deepseek');
+  assert.strictEqual(m.list(true).default, 'claude/claude-opus-5-5');
+});

@@ -3148,7 +3148,7 @@ function setJira(body){
   jiraBox($('setjira'), function(on){ setDot('jira', on); });
 }
 function setTraffic(body){
-  body.innerHTML=secHtml('Model traffic','Off by default. When on, every session records what went to the model and back, the commands and file changes it made, and the hosts it connected to. Sessions on GLM, Abliteration or a custom endpoint are not recorded.',
+  body.innerHTML=secHtml('Model traffic','Off by default. When on, every session records what went to the model and back, the commands and file changes it made, and the hosts it connected to. Sessions on GLM, DeepSeek, Abliteration or a custom endpoint are not recorded.',
     '<button class="btn" type="button" id="setwire">Model traffic settings &amp; records</button>');
 }
 // Settings > Storage: what each session takes on disk, largest first. Nothing is cleaned up on its
@@ -3466,6 +3466,7 @@ function openSetup(startAt){
       '<div class="provs">'+
         '<label class="prov"><input type="radio" name="smprov" value="claude"><span class="tag">Recommended</span><b>Claude</b>with a claude.ai subscription</label>'+
         '<label class="prov"><input type="radio" name="smprov" value="glm"><b>GLM</b>GLM-5.3-Flash via z.ai, with an API key</label>'+
+        '<label class="prov"><input type="radio" name="smprov" value="deepseek"><b>DeepSeek</b>DeepSeek Flash (V4.1) via api.deepseek.com, with an API key</label>'+
         '<label class="prov"><input type="radio" name="smprov" value="abliteration"><b>Abliteration</b>with an API key</label>'+
       '</div><div id="smarea"><div class="muted">Checking the current model…</div></div>';
     var cur={};
@@ -3476,7 +3477,8 @@ function openSetup(startAt){
         a.innerHTML='<div class="card" id="smclaude"></div>'; claudeBox($('smclaude'));
       } else {
         var kept=cur.provider===p && cur.hasKey;
-        a.innerHTML='<label class="field">'+(p==='glm'?'z.ai API key':'Abliteration API key')+
+        var keylbl={glm:'z.ai API key',deepseek:'DeepSeek API key',abliteration:'Abliteration API key'};
+        a.innerHTML='<label class="field">'+(keylbl[p]||'API key')+
           '<input id="smkey" type="password" autocomplete="off" placeholder="'+(kept?'Saved. Paste a new key to replace it':'Paste the key')+'"></label>'+
           '<div class="ferr" id="smerr"></div>';
         var k=$('smkey'); k.focus(); k.onkeydown=function(e){ if(e.key==='Enter') next.click(); };
@@ -3484,7 +3486,7 @@ function openSetup(startAt){
     }
     body.querySelectorAll('input[name="smprov"]').forEach(function(r){ r.addEventListener('change', area); });
     fetch('/model').then(function(r){ return r.json(); }).catch(function(){ return {}; }).then(function(o){
-      cur=o||{}; var want=S.model||(['glm','abliteration'].indexOf(cur.provider)>=0?cur.provider:'claude');
+      cur=o||{}; var want=S.model||(['glm','deepseek','abliteration'].indexOf(cur.provider)>=0?cur.provider:'claude');
       var r=body.querySelector('input[value="'+want+'"]'); if(r) r.checked=true; area();
     });
     nav({back:function(){ go(1); }, skip:skipTo(3), onNext:function(){
@@ -3522,7 +3524,7 @@ function openSetup(startAt){
 
   function summary(){
     setupSave(0);
-    var names={claude:'Claude', glm:'GLM via z.ai', abliteration:'Abliteration'};
+    var names={claude:'Claude', glm:'GLM via z.ai', deepseek:'DeepSeek', abliteration:'Abliteration'};
     function row(label, val){ return '<div><span>'+label+'</span>'+(val?'<b>'+esc(val)+'</b>':'<em>Not set. Settings</em>')+'</div>'; }
     body.innerHTML='<h2>You are all set</h2><p class="lead">claude-box is ready. Start a session from the sidebar, or a task from a Jira issue.</p>'+
       '<div class="sumlist">'+row('Login', S.user)+row('Model', names[S.model]||'')+row('GitHub', S.github)+row('Jira', S.jira?'Connected':'')+'</div>';
