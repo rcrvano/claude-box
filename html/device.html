@@ -361,13 +361,17 @@ function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a)
   }
   $('stream').addEventListener('click', () => { if (ST.ws) stopStream('closed', true); else startStream(); });
   // the proven 30-60fps player: the laptop's ws-scrcpy deep-link straight into the stream
-  const DEEP = 'https://192.168.1.71:8010/#!action=stream&udid=emulator-5554&player=mse&ws=wss%3A%2F%2F192.168.1.71%3A8010%2F%3Faction%3Dproxy-adb%26remote%3Dtcp%253A8886%26udid%3Demulator-5554&fitToScreen=true';
-  const extUrl = () => localStorage.getItem('cb-extstream') || DEEP;
-  const extOpen = () => { const ov = document.getElementById('extov'); document.getElementById('extfr').src = extUrl(); ov.style.display = 'flex'; if (ST.ws) stopStream('ext stream opened', true); };
+  // (the deep link starts the stream INSIDE the overlay — ws-scrcpy's own device list would
+  // open the player in a new tab, and the tracker click flow is two steps)
+  const extHost = () => localStorage.getItem('cb-exthost') || '192.168.1.71:8010';
+  const extUdid = () => localStorage.getItem('cb-extudid') || 'emulator-5554';
+  const extDeep = () => 'https://' + extHost() + '/#!action=stream&udid=' + encodeURIComponent(extUdid()) +
+    '&player=mse&ws=' + encodeURIComponent('wss://' + extHost() + '/?action=proxy-adb&remote=tcp%3A8886&udid=' + extUdid()) + '&fitToScreen=true';
+  const extOpen = () => { const ov = document.getElementById('extov'); document.getElementById('extfr').src = extDeep(); ov.style.display = 'flex'; if (ST.ws) stopStream('ext stream opened', true); };
   $('extstream').addEventListener('click', extOpen);
   document.getElementById('extedit').addEventListener('click', () => {
-    const nu = prompt('ws-scrcpy deep link (https, the laptop):', extUrl());
-    if (nu) { localStorage.setItem('cb-extstream', nu); extOpen(); }
+    const h = prompt('ws-scrcpy host:port (https, the laptop):', extHost());
+    if (h !== null) localStorage.setItem('cb-exthost', h.trim() || extHost());
   });
   document.getElementById('extclose').addEventListener('click', () => { document.getElementById('extov').style.display = 'none'; document.getElementById('extfr').src = 'about:blank'; });
   document.addEventListener('stream-retry', () => { msg.innerHTML = ''; startStream(); });
