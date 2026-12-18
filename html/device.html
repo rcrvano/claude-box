@@ -260,36 +260,36 @@
     }
     return out;
   }
-  function feedVideo(b) {                           // b: Uint8Array chunk of the video socket
+  function u32at(u8, o) { return (u8[o] << 24 | u8[o + 1] << 16 | u8[o + 2] << 8 | u8[o + 3]) >>> 0; }
+function feedVideo(b) {                           // b: Uint8Array chunk of the video socket
   ST.vbuf = ST.vbuf ? (function (a, b2) { const o = new Uint8Array(a.length + b2.length); o.set(a); o.set(b2, a.length); return o; })(ST.vbuf, b) : b;
   const u8 = ST.vbuf;
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteOffset + u8.length);
   if (!ST.voff) {                                 // locate the codec id ('h264') — the meta start
-    for (let i = 0; i + 4 <= u8.length && i < 100; i++) {
+    for (let i = 0; i + 12 <= u8.length && i < 100; i++) {
       if (u8[i] === 0x68 && u8[i + 1] === 0x32 && u8[i + 2] === 0x36 && u8[i + 3] === 0x34) {
         ST.voff = i + 12;                         // codec(4) + width(4) + height(4)
-        dW = dv.getUint32(i + 4); dH = dv.getUint32(i + 8);
+        dW = u32at(u8, i + 4); dH = u32at(u8, i + 8);
         cv.width = dW; cv.height = dH;
         slog('header parsed:', dW, 'x', dH, 'codec at', i);
         break;
       }
     }
-    if (!ST.voff) { slog('waiting for codec meta, have', u8.length); ST.vbuf = u8; return; }
+    if (!ST.voff) { slog('waiting for codec meta, have', u8.length); ST.vbuf = new Uint8Array(u8); return; }
   }
   let pos = ST.voff;
-  while (u8.length - pos >= 12) {                 // packet: [8B pts+flags][4B size][payload]
-    const flags = dv.getBigUint64(pos);
-    const size = dv.getUint32(pos + 8);
+  while (u8.length - pos >= 12) {                 // packet: [8B pts+flags BE][4B size BE][payload]
+    const hi = u32at(u8, pos), lo = u32at(u8, pos + 4);
+    const size = u32at(u8, pos + 8);
     if (u8.length - pos - 12 < size) break;
     const data = u8.subarray(pos + 12, pos + 12 + size);
     pos += 12 + size;
-    const config = !!(flags & 1n << 63n), key = config || !!(flags & 1n << 62n);
-    const pts = Number(flags & ~(1n << 63n) & ~(1n << 62n));
+    const config = (hi >>> 31) === 1, keyFrame = ((hi >>> 30) & 1) === 1;
+    const pts = (hi & 0x3fffffff) * 4294967296 + lo;
     if (config && !ST.decoder && window.VideoDecoder) {    // configuration packet: SPS+PPS, AnnexB
       ST.config = data;
       const nals = splitNals(data);
       const sps = nals.find((n) => (n[0] & 0x1f) === 7), pps = nals.find((n) => (n[0] & 0x1f) === 8);
-      if (!sps || !pps) { slog('config without SPS/PPS'); continue; }
+      if (!sps || !pps) { slog('config without SPS/PPS'); ST.vbuf = new Uint8Array(0); ST.voff = 0; return; }
       const codec = 'avc1.' + sps[1].toString(16).padStart(2, '0') + sps[2].toString(16).padStart(2, '0') + sps[3].toString(16).padStart(2, '0');
       const ex = [1, sps[1], sps[2], sps[3], 0xff, 0xe1, sps.length >> 8 & 0xff, sps.length & 0xff, ...sps, 1, pps.length >> 8 & 0xff, pps.length & 0xff, ...pps];   // avcC record: version, profile, compat, level, SPS count, SPS, PPS count, PPS
       slog('configuring decoder with', codec, ', avcC', ex.length, 'bytes');
@@ -297,19 +297,18 @@
       ST.decoder.configure({ codec: codec, description: new Uint8Array(ex), optimizeForLatency: true });
       continue;
     }
-    if (!ST.decoder) { ST.vbuf = new Uint8Array(u8.subarray(pos)); pos = 0; continue; }   // copy: no shared-buffer views
+    if (!ST.decoder) { ST.vbuf = new Uint8Array(u8.subarray(pos)); ST.voff = 0; return; }   // wait for the decoder: the remainder kept, out of the loop
     const nals = splitNals(data);
     const keyNal = nals.some((n) => (n[0] & 0x1f) === 5 || (n[0] & 0x1f) === 7);
     const avcc = [];
     for (const n of nals) { const l = Buffer4(n.length); avcc.push(l, n); }
     try {
-      ST.decoder.decode(new EncodedVideoChunk({ type: keyNal || key ? 'key' : 'delta', timestamp: Math.round(pts / 1000), data: concat2all(avcc) }));
+      ST.decoder.decode(new EncodedVideoChunk({ type: keyNal || keyFrame ? 'key' : 'delta', timestamp: Math.round(pts / 1000), data: concat2all(avcc) }));
     } catch (e) { slog('decode submit error:', e.message); }
   }
-  ST.vbuf = new Uint8Array(u8.subarray(pos));   // a copy: the DataView over a shared buffer view throws
+  ST.vbuf = new Uint8Array(u8.subarray(pos));   // a standalone copy: never a view on a shared buffer
 }
-function Buffer4(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; }
-function concat2all(parts) { let total = 0; for (const p of parts) total += p.length; const out = new Uint8Array(total); let off = 0; for (const p of parts) { out.set(p, off); off += p.length; } return out; }
+function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
 function splitNals(annexb) {
   const out = [];
   let i = 0;
