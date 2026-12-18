@@ -297,7 +297,7 @@
       ST.decoder.configure({ codec: codec, description: new Uint8Array(ex), optimizeForLatency: true });
       continue;
     }
-    if (!ST.decoder) { ST.vbuf = u8.subarray(pos); pos = 0; continue; }
+    if (!ST.decoder) { ST.vbuf = new Uint8Array(u8.subarray(pos)); pos = 0; continue; }   // copy: no shared-buffer views
     const nals = splitNals(data);
     const keyNal = nals.some((n) => (n[0] & 0x1f) === 5 || (n[0] & 0x1f) === 7);
     const avcc = [];
@@ -306,7 +306,7 @@
       ST.decoder.decode(new EncodedVideoChunk({ type: keyNal || key ? 'key' : 'delta', timestamp: Math.round(pts / 1000), data: concat2all(avcc) }));
     } catch (e) { slog('decode submit error:', e.message); }
   }
-  ST.vbuf = u8.subarray(pos);
+  ST.vbuf = new Uint8Array(u8.subarray(pos));   // a copy: the DataView over a shared buffer view throws
 }
 function Buffer4(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; }
 function concat2all(parts) { let total = 0; for (const p of parts) total += p.length; const out = new Uint8Array(total); let off = 0; for (const p of parts) { out.set(p, off); off += p.length; } return out; }
@@ -376,8 +376,8 @@ function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a)
   // stream control: taps and swipes on the canvas, keys and text via scrcpy control messages
   const cvPt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * dW / r.width, y: (e.clientY - r.top) * dH / r.height }; };
   let sdown = null;
-  cv.addEventListener('pointerdown', (e) => { if (e.button || !ST.ws) return; e.preventDefault(); stage.focus(); cv.setPointerCapture(e.pointerId); const p = cvPt(e); sdown = Object.assign(p, { t: Date.now() }); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(0, p.x, p.y, 0xFFFF))); });
-  cv.addEventListener('pointermove', (e) => { if (!sdown || !ST.ws) return; const p = cvPt(e); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(2, p.x, p.y, 0xFFFF))); });
+  cv.addEventListener('pointerdown', (e) => { if (e.button || !ST.ws || !dW || !dH) return; e.preventDefault(); stage.focus(); cv.setPointerCapture(e.pointerId); const p = cvPt(e); sdown = Object.assign(p, { t: Date.now() }); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(0, p.x, p.y, 0xFFFF))); });
+  cv.addEventListener('pointermove', (e) => { if (!sdown || !ST.ws || !dW || !dH) return; const p = cvPt(e); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(2, p.x, p.y, 0xFFFF))); });
   cv.addEventListener('pointerup', (e) => { if (!sdown || !ST.ws) return; const p = cvPt(e); ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(1, p.x, p.y, 0))); sdown = null; });
   cv.addEventListener('pointercancel', () => { if (sdown && ST.ws) ST.ws.send(concat2(new Uint8Array([1]), ctlTouch(1, sdown.x, sdown.y, 0))); sdown = null; });
   cv.addEventListener('wheel', (e) => {
