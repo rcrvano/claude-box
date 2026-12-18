@@ -291,7 +291,7 @@
       const sps = nals.find((n) => (n[0] & 0x1f) === 7), pps = nals.find((n) => (n[0] & 0x1f) === 8);
       if (!sps || !pps) { slog('config without SPS/PPS'); continue; }
       const codec = 'avc1.' + sps[1].toString(16).padStart(2, '0') + sps[2].toString(16).padStart(2, '0') + sps[3].toString(16).padStart(2, '0');
-      const ex = [1, sps.length >> 8 & 0xff, sps.length & 0xff, ...sps, 1, pps.length & 0xff, ...pps, 1];   // avcC: version, SPS count+16-bit len, PPS count+16-bit len, lengthSize-1=3
+      const ex = [1, sps[1], sps[2], sps[3], 0xff, 0xe1, sps.length >> 8 & 0xff, sps.length & 0xff, ...sps, 1, pps.length >> 8 & 0xff, pps.length & 0xff, ...pps];   // avcC record: version, profile, compat, level, SPS count, SPS, PPS count, PPS
       slog('configuring decoder with', codec, ', avcC', ex.length, 'bytes');
       ST.decoder = new VideoDecoder({ output: (f) => draw(f), error: (e) => { slog('decoder error:', e.message); $('info').textContent = 'decoder: ' + e.message; stopStream('decoder error', true); } });
       ST.decoder.configure({ codec: codec, description: new Uint8Array(ex), optimizeForLatency: true });
