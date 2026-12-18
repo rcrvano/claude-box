@@ -47,8 +47,8 @@
   <div id="extov" style="position:fixed;inset:0;z-index:90;background:rgba(10,12,16,.92);display:none;flex-direction:column">
     <div style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:#161b22;color:#e6edf3">
       <b style="font:600 13px system-ui">ws-scrcpy (laptop)</b>
-      <span style="color:#8b949e;font-size:12px">pick the device, backend scrcpy, H264 Converter</span>
-      <button type="button" style="margin-left:auto" onclick="document.getElementById('extov').style.display='none'">✕</button>
+      <button type="button" id="extedit" style="margin-left:auto">✎ URL</button>
+      <button type="button" id="extclose">✕</button>
     </div>
     <iframe id="extfr" style="flex:1;border:0;background:#0d1117"></iframe>
   </div>
@@ -360,16 +360,16 @@ function concat2(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a)
     ws.onerror = (e) => { slog('ws error'); };
   }
   $('stream').addEventListener('click', () => { if (ST.ws) stopStream('closed', true); else startStream(); });
-  $('extstream').addEventListener('click', () => {
-    const u = localStorage.getItem('cb-extstream') || 'https://192.168.1.71:8010/';
-    const nu = prompt('ws-scrcpy URL (https, the laptop):', u);
-    if (nu === null) return;
-    if (nu) { localStorage.setItem('cb-extstream', nu); }
-    const ov = document.getElementById('extov');
-    document.getElementById('extfr').src = localStorage.getItem('cb-extstream') || 'https://192.168.1.71:8010/';
-    ov.style.display = 'flex';
-    if (ST.ws) stopStream('ext stream opened', true);
+  // the proven 30-60fps player: the laptop's ws-scrcpy deep-link straight into the stream
+  const DEEP = 'https://192.168.1.71:8010/#!action=stream&udid=emulator-5554&player=mse&ws=wss%3A%2F%2F192.168.1.71%3A8010%2F%3Faction%3Dproxy-adb%26remote%3Dtcp%253A8886%26udid%3Demulator-5554&fitToScreen=true';
+  const extUrl = () => localStorage.getItem('cb-extstream') || DEEP;
+  const extOpen = () => { const ov = document.getElementById('extov'); document.getElementById('extfr').src = extUrl(); ov.style.display = 'flex'; if (ST.ws) stopStream('ext stream opened', true); };
+  $('extstream').addEventListener('click', extOpen);
+  document.getElementById('extedit').addEventListener('click', () => {
+    const nu = prompt('ws-scrcpy deep link (https, the laptop):', extUrl());
+    if (nu) { localStorage.setItem('cb-extstream', nu); extOpen(); }
   });
+  document.getElementById('extclose').addEventListener('click', () => { document.getElementById('extov').style.display = 'none'; document.getElementById('extfr').src = 'about:blank'; });
   document.addEventListener('stream-retry', () => { msg.innerHTML = ''; startStream(); });
 
 
