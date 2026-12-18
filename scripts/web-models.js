@@ -27,6 +27,9 @@ const PROVIDERS = {
     { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
     { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }] },
   glm: { label: 'GLM via z.ai', base: 'https://api.z.ai/api/anthropic', models: [{ id: 'GLM-5.3-Flash', label: 'GLM-5.3-Flash' }] },
+  deepseek: { label: 'DeepSeek', base: 'https://api.deepseek.com/anthropic', models: [
+    { id: 'deepseek-chat', label: 'DeepSeek Chat' },
+    { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner' }] },
   abliteration: { label: 'Abliteration', base: 'https://api.abliteration.ai', models: [{ id: 'abliterated-model', label: 'Abliteration' }] },
   custom: { label: 'Custom endpoint', models: [] },
 };
