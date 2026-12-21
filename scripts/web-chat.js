@@ -1360,6 +1360,8 @@ async function apiNew(o) {
   if (!prompt) throw new Error('prompt is required');
   const chat = await chatFor({ cwd: o.cwd });
   if (o.mode) await chat.setMode(String(o.mode));
+  // "provider/model" (web-models.js); one that is not connected leaves the default
+  if (o.model) { try { await chat.setModel(String(o.model)); } catch (e) { log('apiNew model', e.message); } }
   if (o.title) chat.pendingTitle = String(o.title).slice(0, 80);
   // started by another session (cb-mcp box_new_session): say who, so it can report back
   let from = '';

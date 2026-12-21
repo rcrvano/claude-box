@@ -195,6 +195,59 @@
   #inboxv details.ilog summary{cursor:pointer;color:var(--mute)}
   #inboxv details.ilog div{font:12px var(--mono);padding:3px 0;border-bottom:1px solid var(--line)}
   @media (max-width:760px){ #inboxv .iin{padding:12px 12px 32px} .icard .acts .btn{min-height:40px} }
+  /* Schedules (web-auto.js): the list, the editor dialog, a schedule's runs with the selected run's answer */
+  #schedv{position:absolute;inset:0;z-index:4;overflow:auto;background:var(--paper);display:none}
+  #schedv.on{display:block}
+  #schedv .sin{max-width:960px;margin:0 auto;padding:18px 24px 40px;display:flex;flex-direction:column;gap:12px}
+  #schedv .shd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  #schedv .shd p{margin:0;color:var(--slate);flex-basis:100%}
+  #schedv .sp{flex:1}
+  #schedv .srow{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  #schedv .srow .bd{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
+  #schedv .srow .nm{font-weight:600;color:var(--ink);font-size:14.5px}
+  #schedv .srow .wh{color:var(--slate);font-weight:400;margin-left:8px;font-size:13px}
+  #schedv .srow .ls{color:var(--slate);font-size:12.5px}
+  #schedv .srow .ls.found{color:var(--needs)} #schedv .srow .ls.failed{color:var(--bad)}
+  #schedv .prop{flex-basis:100%;font-size:12.5px;color:var(--needs);background:var(--warn-bg);border-radius:8px;padding:6px 10px}
+  #schedv .sw{width:38px;height:22px;border-radius:11px;border:0;background:var(--focus);position:relative;flex:none;cursor:pointer;padding:0}
+  #schedv .sw::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+  #schedv .sw.on{background:var(--iris)} #schedv .sw.on::after{left:19px}
+  #schedv .sempty{padding:40px 10px;text-align:center;color:var(--mute);line-height:1.6}
+  #schedv .serr{color:var(--bad);font-size:12.5px}
+  #schedv .rpage{display:flex;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:520px}
+  #schedv .rlist{width:320px;flex:none;border-right:1px solid var(--line);overflow:auto;max-height:70vh}
+  #schedv .rlist .rh{padding:10px 14px;font:600 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+  #schedv .ritem{display:flex;gap:10px;align-items:flex-start;padding:9px 14px;cursor:pointer;border-left:3px solid transparent}
+  #schedv .ritem:hover{background:var(--hover)} #schedv .ritem.sel{background:var(--tint);border-left-color:var(--iris)}
+  #schedv .ritem .d{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none;background:var(--focus)}
+  #schedv .ritem.found .d,#schedv .ritem.waiting .d{background:var(--wait)} #schedv .ritem.failed .d{background:var(--err)}
+  #schedv .ritem.running .d{background:var(--live)}
+  #schedv .ritem b{display:block;color:var(--ink);font-weight:600} #schedv .ritem span{color:var(--slate);font-size:12.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px}
+  #schedv .ritem.quiet span{color:var(--mute)}
+  #schedv .rview{flex:1;min-width:0;padding:18px 24px;display:flex;flex-direction:column;gap:12px}
+  #schedv .rview .ask{align-self:flex-end;max-width:85%;background:var(--bubble);border-radius:12px;padding:10px 14px;white-space:pre-wrap;line-height:1.5}
+  #schedv .rview .ask small{display:block;color:var(--mute);font-size:11px;margin-bottom:4px}
+  #schedv .rview .ans{line-height:1.6;color:var(--body)}
+  #schedv .rview .meta{color:var(--mute);font-size:12px}
+  #schedv .rview textarea{width:100%;box-sizing:border-box;border:1px solid var(--focus);border-radius:10px;padding:10px;font:inherit;resize:vertical;min-height:54px;background:var(--panel);color:var(--body)}
+  #schedv .racts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #schedv .lnk,#scheddlg .lnk{border:0;background:none;color:var(--slate);font:600 12.5px var(--sans);cursor:pointer;padding:6px 4px}
+  #schedv .lnk:hover,#scheddlg .lnk:hover{color:var(--ink)}
+  #scheddlg{position:fixed;inset:0;z-index:60;background:var(--backdrop);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
+  #scheddlg.on{display:flex}
+  #scheddlg .box{background:var(--panel);border-radius:14px;width:640px;max-width:100%;box-shadow:0 20px 50px rgba(14,17,22,.25)}
+  #scheddlg .hd{display:flex;align-items:center;padding:16px 22px;border-bottom:1px solid var(--line)}
+  #scheddlg .hd h3{margin:0;font:600 18px var(--display);color:var(--ink)}
+  #scheddlg .bd{padding:18px 22px;display:flex;flex-direction:column;gap:16px}
+  #scheddlg label.f{display:flex;flex-direction:column;gap:6px} #scheddlg label.f>span,#scheddlg .f>span{font-weight:600;color:var(--ink)}
+  #scheddlg input,#scheddlg textarea,#scheddlg select{font:inherit;border:1px solid var(--focus);border-radius:8px;padding:8px 10px;background:var(--panel);color:var(--body)}
+  #scheddlg textarea{resize:vertical;line-height:1.5;min-height:110px}
+  #scheddlg .when{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #scheddlg .when input[type=text]{width:64px}
+  #scheddlg .hint{color:var(--mute);font-size:12px}
+  #scheddlg .ft{display:flex;align-items:center;gap:8px;padding:14px 22px;border-top:1px solid var(--line)}
+  #scheddlg .ft .sp{flex:1}
+  @media (max-width:760px){ #schedv .rpage{flex-direction:column} #schedv .rlist{width:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)} }
   .searchbox input[type=text]{width:100%;padding:8px 10px 8px 32px;border:1px solid transparent;border-radius:9px;
            background:transparent;font:14px var(--sans);color:var(--ink)}
   .searchbox input[type=text]:hover{background:var(--hover)}
@@ -1488,6 +1541,7 @@
   <button id="termbtn" class="navbtn" type="button" title="bash in the container (gh auth login, git, …)"><span class="ico" style="font:600 12px var(--mono)">&gt;_</span>Terminal</button>
   <button id="inboxbtn" class="navbtn" type="button" title="Sessions that need a look: questions, permissions, problems, finished work"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg></span>Inbox<span class="ibadge hidden" id="ibadge"></span></button>
   <button id="vaultbtn" class="navbtn" type="button" title="Vault: your keys, tokens and env files; sessions ask, you allow"><span class="ico">🔐</span>Vault<span class="vbadge hidden" id="vaultn"></span></button>
+  <button id="schedbtn" class="navbtn" type="button" title="Schedules: prompts that run on their own, a new session each run"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span>Schedules<span class="ibadge hidden" id="schedn" title="Made by a session: waits for you to turn it on"></span></button>
   <button id="kbbtn" class="navbtn" type="button" title="Knowledge base: how you work, learned nightly from your sessions; sessions look it up"><span class="ico">📚</span>Knowledge base</button>
   <button id="sshbtn" class="navbtn hidden" type="button" title="git signs commits with an ssh key that has a passphrase: unlock it once for every session until the box restarts"><span class="ico">🔑</span>Unlock signing key</button>
   <div class="searchbox">
@@ -1590,6 +1644,7 @@
     <div class="thead"><b id="statt"></b><button class="btn ghost" type="button" id="statclose">Close</button></div>
     <div class="tbody" id="statbody"></div>
   </div></div>
+  <div id="scheddlg" role="dialog" aria-modal="true" aria-label="Schedule"><div class="box" id="scheddlgbox"></div></div>
   <div id="setd" role="dialog" aria-modal="true" aria-label="Settings"><div class="sbx">
     <aside class="srail"><div class="brand" id="setbrand">claude-box</div><nav id="setnav"></nav></aside>
     <main class="smain"><div class="shd"><h2 id="setttl">Settings</h2><button class="iconbtn" type="button" id="setclose" aria-label="Close" title="Close">✕</button></div>
@@ -1622,6 +1677,7 @@
   <div id="views">
     <div id="inboxv"><div class="iin" id="ibody"></div></div>
     <div id="kbv"><div class="kin" id="kbbody"></div></div>
+    <div id="schedv"><div class="sin" id="schedbody"></div></div>
     <div id="prv"></div>
     <div id="blank"><div class="inner">
       <div class="fhead"><h2>Workspace</h2><span class="root" id="wsroot"></span></div>
@@ -1898,7 +1954,8 @@ function showFolder(rel){
 function statusClass(s){ if(!s.live) return 'stop'; if(s.state==='waiting') return 'wait';
   if(s.state==='working') return 'work'; return 'live'; }
 function dispName(s){ var t=(s.title||'').trim(); return t || s.name || s.token; }
-function visibleRows(rows){ return rows.filter(function(s){ return !/^\/tmp\/claude-scratch/.test(s.cwd||'') && !s.archived; }); }
+// a schedule's quiet run (or one still going) stays out of the list: it is on the Schedules page (web-auto.js)
+function visibleRows(rows){ return rows.filter(function(s){ return !/^\/tmp\/claude-scratch/.test(s.cwd||'') && !s.archived && !(s.schedQuiet && !PANES[s.token]); }); }
 // archived sessions (web-archive.js): their own group at the bottom, a click offers to restore
 var ARCH_ROWS=[], ARCH_BY={};
 function archRows(rows){ ARCH_ROWS=(rows||[]).filter(function(s){ return s.archived; }); ARCH_BY={}; ARCH_ROWS.forEach(function(s){ ARCH_BY[s.token]=s; }); }
@@ -1906,6 +1963,7 @@ function archRows(rows){ ARCH_ROWS=(rows||[]).filter(function(s){ return s.archi
 var ROWS=[], BYTOK={};
 var PANES={};          // key (token, or "new-N" until Claude reports the session) -> pane
 var KB={open:false, data:null, topic:'all', q:'', edit:null, err:'', timer:null};   // Knowledge base view state
+var SCHED={open:false, data:null, page:null, runs:{}, sel:{}, detail:{}, reply:{}, err:{}, edit:null, timer:null};   // Schedules view state (web-auto.js)
 var INBOX={open:false, data:null, by:{}, filter:'all', reply:{}, busy:{}, err:{}, timer:null, sig:''};   // Inbox view state (see the Inbox section)
 var ACTIVE=null;       // active pane key; null -> the "new session" page
 var CHAT_ON=false;     // web chat available on the server
@@ -2351,6 +2409,7 @@ function activate(key){
   var p=PANES[key]; if(!p) return;
   if(INBOX.open) closeInbox(true);
   if(KB.open) closeKb(true);
+  if(SCHED.open) closeSched(true);
   if(VOICE.active && VOICE.active!==p) VOICE.stop(true);
   var switched=ACTIVE!==key;
   ACTIVE=key; p.used=Date.now();
@@ -2546,7 +2605,7 @@ function ctxRender(){
   var items=(p && p.mode==='chat'||p && p.token) ? (p.ctx||[]) : [];
   var hid=p?ctxHidden(p):{};
   items=items.filter(function(it){ return !hid[it.key] && it.url; });
-  if(!p || !items.length || INBOX.open || KB.open){ bar.classList.add('hidden'); bar.innerHTML=''; bar.dataset.sig=''; return; }
+  if(!p || !items.length || INBOX.open || KB.open || SCHED.open){ bar.classList.add('hidden'); bar.innerHTML=''; bar.dataset.sig=''; return; }
   var by={pr:[], slack:[], jira:[]}; items.forEach(function(it){ if(by[it.kind]) by[it.kind].push(it); });
   // PRs by how much they want attention: changes requested -> review needed -> failed CI -> other
   // open -> drafts -> merged/closed last. Newer first inside a class.
@@ -2665,6 +2724,7 @@ function showBlank(){
   if(VOICE.active) VOICE.stop(true);
   if(INBOX.open) closeInbox(true);
   if(KB.open) closeKb(true);
+  if(SCHED.open) closeSched(true);
   ACTIVE=null; Object.keys(PANES).forEach(function(k){ var q=PANES[k];
     if(q.el) q.el.classList.remove('on'); if(q.iframe) q.iframe.classList.remove('on'); });
   if(BCLIP) BCLIP.classList.add('hidden');
@@ -5145,6 +5205,7 @@ instLoad(); instRender();
 function renderTop(){
   var p=PANES[ACTIVE], ttl=$('ttl'), pop=$('popout'), seg=$('modeseg');
   ctxRender();
+  if(SCHED.open){ ttl.textContent='Schedules'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Schedules · claude-box'; return; }
   if(KB.open){ ttl.textContent='Knowledge base'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Knowledge base · claude-box'; return; }
   if(INBOX.open){ ttl.textContent='Inbox'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Inbox · claude-box'; return; }
   if(!p){ ttl.textContent='Workspace'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='claude-box'; return; }
@@ -5272,6 +5333,7 @@ function kbPoll(){ clearTimeout(KB.timer); if(!KB.open) return; KB.timer=setTime
 function openKb(){
   if(VOICE.active) VOICE.stop(true);
   if(INBOX.open) closeInbox(true);
+  if(SCHED.open) closeSched(true);
   KB.open=true; $('kbv').classList.add('on'); $('kbbtn').classList.add('on');
   $('app').classList.remove('drawer'); renderTop(); renderKb(); kbLoad().then(kbPoll);
 }
@@ -5379,6 +5441,7 @@ function inboxPoll(){ clearTimeout(INBOX.timer); INBOX.timer=setTimeout(function
 function openInbox(){
   if(VOICE.active) VOICE.stop(true);
   if(KB.open) closeKb(true);
+  if(SCHED.open) closeSched(true);
   INBOX.open=true; $('inboxv').classList.add('on'); $('inboxbtn').classList.add('on');
   $('app').classList.remove('drawer'); renderTop(); renderInbox(); inboxLoad(); inboxPoll();
 }
@@ -5465,6 +5528,193 @@ document.addEventListener('keydown', function(e){
     var c=e.target.closest('.icard'), b=c&&c.querySelector('[data-ia="sendreply"]'); if(b){ e.preventDefault(); b.click(); } }
 });
 inboxLoad(); inboxPoll();
+
+// ---------- Schedules (web-auto.js) ----------
+// Prompts that run on their own; each run is a new session. The list, the editor dialog, and a
+// schedule's page: its runs on the left, the selected run's request and answer on the right.
+function schedLoad(){
+  return fetch('auto').then(function(r){ return r.ok?r.json():null; }).then(function(d){
+    if(!d) return; SCHED.data=d;
+    var n=(d.schedules||[]).filter(function(x){ return x.proposedBy && !x.enabled; }).length, b=$('schedn');
+    b.textContent=n; b.classList.toggle('hidden', !n);
+    if(SCHED.open) renderSched();
+  }).catch(function(){});
+}
+function schedPoll(){ clearTimeout(SCHED.timer); SCHED.timer=setTimeout(function(){ schedLoad().then(function(){ return SCHED.open&&SCHED.page?schedRuns(SCHED.page):null; }).then(schedPoll); }, SCHED.open?8000:60000); }
+function openSched(id){
+  if(VOICE.active) VOICE.stop(true);
+  if(INBOX.open) closeInbox(true);
+  if(KB.open) closeKb(true);
+  SCHED.open=true; SCHED.page=id||null; $('schedv').classList.add('on'); $('schedbtn').classList.add('on');
+  $('app').classList.remove('drawer'); renderTop(); renderSched();
+  schedLoad().then(function(){ if(SCHED.page) return schedRuns(SCHED.page); }); schedPoll();
+}
+function closeSched(quiet){
+  SCHED.open=false; $('schedv').classList.remove('on'); $('schedbtn').classList.remove('on');
+  if(!quiet) renderTop();
+}
+function schedById(id){ return ((SCHED.data&&SCHED.data.schedules)||[]).filter(function(x){ return x.id===id; })[0]; }
+function schedRuns(id){
+  return fetch('auto/runs?id='+encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(o){
+    SCHED.runs[id]=o.runs||[];
+    var sel=SCHED.sel[id], list=SCHED.runs[id];
+    if(!sel || !list.some(function(r){ return r.id===sel; })){ var f=list.filter(function(r){ return r.state!=='quiet'; })[0]||list[0]; SCHED.sel[id]=f&&f.id; }
+    if(SCHED.open && SCHED.page===id) renderSched();
+    schedDetail(id);
+  }).catch(function(){});
+}
+// the selected run's last answer (web-chat.js apiStatus), fetched once per finished run
+function schedDetail(id){
+  var run=(SCHED.runs[id]||[]).filter(function(r){ return r.id===SCHED.sel[id]; })[0];
+  if(!run || !run.token) return;
+  var c=SCHED.detail[run.id]; if(c && (c.final || Date.now()-c.at<6000)) return;
+  SCHED.detail[run.id]={at:Date.now(), loading:!c};
+  fetch('chat/api/status?token='+encodeURIComponent(run.token)).then(function(r){ return r.json(); }).then(function(o){
+    SCHED.detail[run.id]={at:Date.now(), last:o.last||'', final:!(run.state==='running'||run.state==='waiting')};
+    if(SCHED.open && SCHED.page===id) renderSched();
+  }).catch(function(){ SCHED.detail[run.id]={at:Date.now(), err:true}; });
+}
+function schedTime(ms){ var d=new Date(ms), t=d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  return new Date().toDateString()===d.toDateString()?t:d.toLocaleDateString([], {day:'numeric', month:'short'})+' '+t; }
+var SCHED_WORD={running:'Running…', waiting:'Waits for your permission', quiet:'Nothing new', found:'', failed:''};
+function schedLast(s){
+  var r=s.last; if(!r) return s.enabled?(s.next?'Next run '+schedTime(s.next):''):'Off';
+  var t=schedTime(r.at)+' · '+(SCHED_WORD[r.state]||r.summary||r.state);
+  if(r.state==='found'||r.state==='failed') t=schedTime(r.at)+' · '+(r.state==='failed'?'failed: ':'')+(r.summary||'');
+  if(s.today && s.today.cost) t+=' · today $'+s.today.cost.toFixed(2);
+  return t;
+}
+function renderSched(){
+  var el=$('schedbody'), d=SCHED.data;
+  if(!d){ el.innerHTML='<div class="sempty">Loading…</div>'; return; }
+  if(d.enabled===false){ el.innerHTML='<div class="sempty">Schedules are off in this box.</div>'; return; }
+  if(SCHED.page && schedById(SCHED.page)){ renderSchedPage(el, schedById(SCHED.page)); return; }
+  SCHED.page=null;
+  var h='<div class="shd"><h2 style="margin:0;font:600 22px var(--display);color:var(--ink)">Schedules</h2><span class="sp"></span>'+
+    '<button class="btn" type="button" data-sa="new">＋ New schedule</button>'+
+    '<p>Prompts that run on their own, a new session each run. Or tell any session: “check this every 15 minutes”.</p></div>';
+  var list=d.schedules||[];
+  if(!list.length) h+='<div class="sempty">No schedules yet.<br>A monitor every 15 minutes, a digest on weekdays at 9 — anything you would otherwise ask again and again.</div>';
+  list.forEach(function(s){
+    var cls=s.last&&(s.last.state==='found'||s.last.state==='failed')?' '+s.last.state:'';
+    h+='<div class="srow" data-sid="'+esc(s.id)+'"><button class="sw'+(s.enabled?' on':'')+'" type="button" role="switch" aria-checked="'+(s.enabled?'true':'false')+'" aria-label="On / off" data-sa="toggle"></button>'+
+      '<div class="bd" data-sa="page"><div><span class="nm">'+esc(s.name)+'</span><span class="wh">'+esc(s.when)+'</span></div>'+
+      '<div class="ls'+cls+'">'+esc(schedLast(s))+'</div></div>'+
+      '<button class="btn ghost" type="button" data-sa="run"'+(s.running?' disabled':'')+'>'+(s.running?'Running…':'Run now')+'</button>'+
+      '<button class="btn ghost" type="button" data-sa="page">Results</button>'+
+      '<button class="btn ghost" type="button" data-sa="edit">Edit</button>'+
+      (s.proposedBy?'<div class="prop">Made by the session “'+esc(s.proposedBy)+'”. It runs only after you switch it on.</div>':'')+
+      (SCHED.err[s.id]?'<div class="serr" style="flex-basis:100%">'+esc(SCHED.err[s.id])+'</div>':'')+'</div>';
+  });
+  el.innerHTML=h;
+}
+function renderSchedPage(el, s){
+  var runs=SCHED.runs[s.id], sel=SCHED.sel[s.id];
+  var h='<div class="shd"><button class="btn ghost" type="button" data-sa="back">← Schedules</button>'+
+    '<h2 style="margin:0;font:600 20px var(--display);color:var(--ink)">'+esc(s.name)+'</h2>'+
+    '<span style="color:var(--slate)">'+esc(s.when)+(s.enabled?(s.next?' · next '+esc(schedTime(s.next)):''):' · off')+'</span><span class="sp"></span>'+
+    '<button class="btn ghost" type="button" data-sa="run" data-sid="'+esc(s.id)+'"'+(s.running?' disabled':'')+'>'+(s.running?'Running…':'Run now')+'</button>'+
+    '<button class="btn ghost" type="button" data-sa="edit" data-sid="'+esc(s.id)+'">Edit</button></div>';
+  if(SCHED.err[s.id]) h+='<div class="serr">'+esc(SCHED.err[s.id])+'</div>';
+  if(!runs){ el.innerHTML=h+'<div class="sempty">Loading…</div>'; return; }
+  if(!runs.length){ el.innerHTML=h+'<div class="sempty">No runs yet. '+(s.enabled?'The first one is '+(s.next?'at '+esc(schedTime(s.next)):'soon')+'.':'Switch it on, or press Run now.')+'</div>'; return; }
+  h+='<div class="rpage"><div class="rlist"><div class="rh">Runs</div>'+runs.map(function(r){
+    var txt=r.state==='found'||r.state==='failed'?(r.state==='failed'?'Failed: ':'')+(r.summary||''):(SCHED_WORD[r.state]||r.state);
+    return '<div class="ritem '+esc(r.state)+(r.id===sel?' sel':'')+'" data-rid="'+esc(r.id)+'"><span class="d"></span><div><b>'+esc(schedTime(r.at))+(r.why==='manual'?' · run by you':'')+'</b><span>'+esc(txt)+'</span></div></div>';
+  }).join('')+'</div>';
+  var run=runs.filter(function(r){ return r.id===sel; })[0]||runs[0], det=SCHED.detail[run.id]||{};
+  h+='<div class="rview"><div class="ask"><small>What to do · '+esc(schedTime(run.at))+'</small>'+esc(s.prompt)+'</div>';
+  if(!run.token) h+='<div class="serr">'+esc(run.summary||'This run did not start.')+'</div>';
+  else {
+    var ans=String(det.last||'').replace(/\n?\s*\**\[(quiet|attention)\][^\n]*\s*$/i,'').trim();
+    h+='<div class="ans">'+(det.loading?'<span class="meta">Loading the answer…</span>':ans?md(ans):'<span class="meta">'+esc(run.state==='running'?'Working on it…':run.summary||'No answer.')+'</span>')+'</div>';
+    if(run.state==='failed' && run.summary) h+='<div class="serr">'+esc(run.summary)+'</div>';
+    h+='<div class="meta">'+(run.end?Math.max(1,Math.round((run.end-run.at)/1000))+' s':'')+(run.cost!=null?' · $'+Number(run.cost).toFixed(3):'')+'</div>'+
+      '<textarea data-sr="1" placeholder="Reply to this run, e.g. “answer him that I will look at 16:00”">'+esc(SCHED.reply[run.id]||'')+'</textarea>'+
+      '<div class="racts"><button class="btn" type="button" data-sa="reply" data-tok="'+esc(run.token)+'" data-rid="'+esc(run.id)+'">Send</button>'+
+      '<button class="lnk" type="button" data-sa="open" data-tok="'+esc(run.token)+'">Open the whole conversation</button></div>';
+  }
+  h+='</div></div>';
+  var f=document.activeElement, hadFocus=f&&f.dataset&&f.dataset.sr, pos=hadFocus&&f.selectionStart;
+  el.innerHTML=h;
+  if(hadFocus){ var t=el.querySelector('textarea[data-sr]'); if(t){ t.focus(); try{ t.setSelectionRange(pos,pos); }catch(e){} } }
+}
+function schedPost(url, body){
+  return fetch(url, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body||{})})
+    .then(function(r){ return r.json().then(function(o){ if(!r.ok||!o.ok) throw new Error(o.error||'failed'); return o; }); });
+}
+// ---- the editor dialog
+function schedEdit(s){
+  var o=s?Object.assign({}, s):{name:'', prompt:'', kind:'minutes', every:15, from:'', to:'', weekdays:false, at:'09:00', model:'', enabled:true};
+  SCHED.edit=o;
+  var every=(SCHED.data&&SCHED.data.every)||[15,20,30,60,120,240];
+  var opts=every.map(function(n){ return '<option value="m'+n+'"'+(o.kind==='minutes'&&o.every===n?' selected':'')+'>'+(n%60?'every '+n+' min':n===60?'every hour':'every '+(n/60)+' h')+'</option>'; }).join('')+
+    '<option value="daily"'+(o.kind==='daily'?' selected':'')+'>every day at</option><option value="weekdays"'+(o.kind==='weekdays'?' selected':'')+'>weekdays at</option>';
+  var mods='<option value="">Default model</option>';
+  if(MODELS && MODELS.providers) MODELS.providers.forEach(function(p){ if(!p.connected||!p.models.length) return;
+    mods+='<optgroup label="'+esc(p.label)+'">'+p.models.map(function(m){ var r=p.id+'/'+m.id; return '<option value="'+esc(r)+'"'+(o.model===r?' selected':'')+'>'+esc(m.label||m.id)+'</option>'; }).join('')+'</optgroup>'; });
+  $('scheddlgbox').innerHTML='<div class="hd"><h3>'+(s?'Edit schedule':'New schedule')+'</h3><span style="flex:1"></span><button class="iconbtn" type="button" data-se="close" aria-label="Close">✕</button></div>'+
+    '<div class="bd"><label class="f"><span>Name</span><input id="se-name" value="'+esc(o.name)+'" placeholder="Monitoring"></label>'+
+    '<label class="f"><span>What to do</span><textarea id="se-prompt" placeholder="Check new Slack mentions and DMs, meetings in the next 11 minutes and new GitHub PR notifications. Tell me only what is new.">'+esc(o.prompt)+'</textarea>'+
+    '<span class="hint" style="font-weight:400">Each run is a new session in /workspace/automations/&lt;name&gt;; it keeps what to remember in STATE.md there.</span></label>'+
+    '<div class="f"><span>When</span><div class="when"><select id="se-kind" aria-label="How often">'+opts+'</select>'+
+      '<span id="se-mins" class="when"><span>from</span><input id="se-from" type="text" value="'+esc(o.from||'')+'" placeholder="8:00" aria-label="From"><span>to</span><input id="se-to" type="text" value="'+esc(o.to||'')+'" placeholder="21:00" aria-label="To">'+
+      '<label style="display:flex;align-items:center;gap:6px"><input id="se-wd" type="checkbox"'+(o.weekdays?' checked':'')+'> weekdays only</label></span>'+
+      '<input id="se-at" type="text" value="'+esc(o.at||'09:00')+'" aria-label="At"></div>'+
+      '<span class="hint" style="font-weight:400">Host time'+(SCHED.data&&SCHED.data.tz?' ('+esc(SCHED.data.tz)+')':'')+'. Empty from/to: around the clock.</span></div>'+
+    '<label class="f"><span>Model</span><select id="se-model" style="max-width:260px">'+mods+'</select></label>'+
+    '<div class="serr" id="se-err"></div></div>'+
+    '<div class="ft">'+(s?'<button class="lnk" type="button" data-se="delete" style="color:var(--bad)">Delete</button>':'')+'<span class="sp"></span>'+
+    '<button class="btn ghost" type="button" data-se="close">Cancel</button><button class="btn ghost" type="button" data-se="saverun">Save and run now</button><button class="btn" type="button" data-se="save">Save</button></div>';
+  schedKindUi(); $('scheddlg').classList.add('on'); setTimeout(function(){ $('se-name').focus(); }, 30);
+}
+function schedKindUi(){ var k=$('se-kind').value; $('se-mins').style.display=k[0]==='m'?'':'none'; $('se-at').style.display=k[0]==='m'?'none':''; }
+function schedForm(){
+  var k=$('se-kind').value, o={id:SCHED.edit&&SCHED.edit.id, name:$('se-name').value, prompt:$('se-prompt').value, model:$('se-model').value};
+  if(k[0]==='m'){ o.kind='minutes'; o.every=+k.slice(1); o.from=$('se-from').value; o.to=$('se-to').value; o.weekdays=$('se-wd').checked; }
+  else { o.kind=k; o.at=$('se-at').value; }
+  if(!o.id) o.enabled=true;
+  return o;
+}
+function schedCloseDlg(){ $('scheddlg').classList.remove('on'); SCHED.edit=null; }
+$('scheddlg').addEventListener('change', function(e){ if(e.target.id==='se-kind') schedKindUi(); });
+$('scheddlg').addEventListener('keydown', function(e){ if(e.key==='Escape'){ e.preventDefault(); schedCloseDlg(); } });
+$('scheddlg').addEventListener('click', function(e){
+  if(e.target===$('scheddlg')){ schedCloseDlg(); return; }
+  var b=e.target.closest('[data-se]'); if(!b) return; var a=b.dataset.se;
+  if(a==='close'){ schedCloseDlg(); return; }
+  if(a==='delete'){ var id=SCHED.edit.id; if(!confirm('Delete the schedule “'+SCHED.edit.name+'”? Its past runs stay in your sessions.')) return;
+    schedPost('auto/remove', {id:id}).then(function(){ schedCloseDlg(); if(SCHED.page===id) SCHED.page=null; return schedLoad(); }).catch(function(er){ $('se-err').textContent=er.message; }); return; }
+  b.disabled=true;
+  schedPost('auto/save', schedForm()).then(function(o){
+    var id=o.schedule.id; schedCloseDlg();
+    if(a==='saverun') return schedPost('auto/run', {id:id}).then(function(){ openSched(id); });
+    return schedLoad();
+  }).catch(function(er){ $('se-err').textContent=er.message; }).finally(function(){ b.disabled=false; });
+});
+// ---- the view
+$('schedbtn').addEventListener('click', function(){ if(SCHED.open){ closeSched(); if(!ACTIVE) showBlank(); else activate(ACTIVE); } else openSched(); });
+$('schedbody').addEventListener('input', function(e){ if(e.target.dataset.sr){ var id=SCHED.sel[SCHED.page]; if(id) SCHED.reply[id]=e.target.value; } });
+$('schedbody').addEventListener('click', function(e){
+  var ri=e.target.closest('.ritem'); if(ri){ SCHED.sel[SCHED.page]=ri.dataset.rid; renderSched(); schedDetail(SCHED.page); return; }
+  var b=e.target.closest('[data-sa]'); if(!b) return;
+  var a=b.dataset.sa, row=b.closest('[data-sid]'), id=(row&&row.dataset.sid)||b.dataset.sid||SCHED.page;
+  if(a==='new'){ (MODELS?Promise.resolve():loadModels().catch(function(){})).then(function(){ schedEdit(null); }); return; }
+  if(a==='back'){ SCHED.page=null; renderSched(); return; }
+  if(a==='page'){ SCHED.page=id; renderSched(); schedRuns(id); return; }
+  if(a==='edit'){ var s=schedById(id); (MODELS?Promise.resolve():loadModels().catch(function(){})).then(function(){ schedEdit(s); }); return; }
+  if(a==='open'){ closeSched(true); openSession(b.dataset.tok); return; }
+  if(a==='reply'){ var t=(SCHED.reply[b.dataset.rid]||'').trim(); if(!t) return;
+    delete SCHED.reply[b.dataset.rid]; closeSched(true); openSession(b.dataset.tok);
+    var p=PANES[b.dataset.tok]; if(p&&p.ta){ p.ta.value=t; send(p); } return; }
+  delete SCHED.err[id];
+  var req=a==='toggle'?schedPost('auto/enable', {id:id, enabled:!b.classList.contains('on')}):a==='run'?schedPost('auto/run', {id:id}):null;
+  if(!req) return;
+  b.disabled=true;
+  req.then(function(){ return schedLoad(); }).then(function(){ if(SCHED.page) return schedRuns(SCHED.page); })
+    .catch(function(er){ SCHED.err[id]=er.message; renderSched(); }).finally(function(){ b.disabled=false; });
+});
+schedLoad(); schedPoll();
 
 // ---------- categories: storage + actions ----------
 function loadCats(){

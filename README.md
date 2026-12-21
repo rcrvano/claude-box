@@ -167,6 +167,18 @@ entries (a pinned or edited entry is never rewritten, a deleted one is not added
 hand. Everything stays in `~/.claude/knowledge/` in the box's home. `WEB_KB=0` turns it off; `WEB_KB_MODEL`,
 `WEB_KB_HOUR` and `WEB_KB_SESSIONS` (sessions per run, 40) tune it.
 
+**Schedules** (sidebar): prompts that run on their own — a monitor every 15 minutes between 8:00 and 21:00 on
+weekdays, a digest every weekday at 9. A schedule is a name, what to do, when, and optionally a model. Every run
+is a new session in the schedule's folder `/workspace/automations/<name>/`, so no context piles up from run to
+run: what a run must remember for the next one it keeps in `STATE.md` there. A run ends with `[quiet]` (nothing
+for you) or `[attention] …`; quiet runs stay out of the sidebar and the Inbox, the others show up under a
+"Schedule: <name>" category and in the Inbox like any session. A schedule's page lists its runs with each run's
+request and answer; you can reply to a run or open the whole conversation. One run of a schedule at a time, at
+most two at once, a run is stopped after 15 minutes, and a slot missed while the box was off runs once when it
+is back (a daily one only if less than 6 hours late). Times are the host's (`HOST_TZ`). A session can make one
+with the `schedule_create` tool ("check this every 15 minutes"), but it starts switched off until you turn it on.
+Stored in `~/.claude/web-schedules.json`; `WEB_SCHEDULES=0` turns the timer off.
+
 **Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message

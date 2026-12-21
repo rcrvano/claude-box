@@ -194,6 +194,8 @@ async function tick() {
         continue;
       }
       if (cur && cur.perm) delete state.items[r.token];       // answered elsewhere
+      // a schedule's run (web-auto.js) that found nothing, or is still going: not the owner's business
+      if (r.schedQuiet) { if (state.items[r.token]) delete state.items[r.token]; continue; }
       if (r.state === 'working') { if (state.items[r.token]) delete state.items[r.token]; continue; }
       const file = deps.transcriptPath(r.claudeSessionId, r.cwd); if (!file) continue;
       const t = tail(file); if (!t) continue;

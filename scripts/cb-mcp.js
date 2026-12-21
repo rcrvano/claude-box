@@ -18,6 +18,9 @@
 //     (env-check.js): what a session may know about an env file it is not allowed to read
 //   kb_search {query}                   the owner's knowledge base (web-kb.js): entries matching the words
 //   kb_read {id | topic}                one entry, or every entry of a topic; no arguments: the index
+//   schedule_create {name, prompt, kind, every?, from?, to?, weekdays?, at?, model?}  a prompt that runs on
+//     its own (web-auto.js), a new session each run; made switched OFF: the owner turns it on in Schedules
+//   schedule_list {}                    the box's schedules: when they run, on or off, the last run
 // Snapshots: ~/.claude/web-artifacts/<16 hex of the path's sha1>/<epoch ms>-<6 hex>.<ext>
 const fs = require('fs');
 const path = require('path');
@@ -153,6 +156,30 @@ const TOOLS = [{
     'here. Learned, not authoritative: the owner\'s instructions win; check a fact before relying on it for anything risky.',
   inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Words to look for, e.g. "slack reply to a colleague" or "testing before merge".' } }, required: ['query'] },
 }, {
+  name: 'schedule_create',
+  description: 'Make a schedule: a prompt claude-box runs on its own, e.g. when the user says "check this every 15 minutes" ' +
+    'or "every weekday at 9 send me a digest". Each run is a NEW session in the schedule\'s folder ' +
+    '(/workspace/automations/<name>/) that sees only the prompt and that folder (STATE.md keeps what runs remember), so ' +
+    'write the prompt self-contained: what to check, where, what counts as worth telling the user. Runs that find ' +
+    'nothing stay quiet; the others show up in the user\'s sidebar and Inbox. It is created switched OFF: tell the user ' +
+    'to turn it on in Schedules (sidebar). Kinds: minutes (every N min, optional from/to hours and weekdays only), ' +
+    'daily (at HH:MM), weekdays (at HH:MM).',
+  inputSchema: { type: 'object', properties: {
+    name: { type: 'string', description: 'Short name, e.g. "Monitoring".' },
+    prompt: { type: 'string', description: 'What each run does, self-contained.' },
+    kind: { type: 'string', enum: ['minutes', 'daily', 'weekdays'] },
+    every: { type: 'number', description: 'For minutes: 15, 20, 30, 60, 120 or 240.' },
+    from: { type: 'string', description: 'For minutes: active from HH:MM (host time).' },
+    to: { type: 'string', description: 'For minutes: active until HH:MM.' },
+    weekdays: { type: 'boolean', description: 'For minutes: Monday to Friday only.' },
+    at: { type: 'string', description: 'For daily / weekdays: HH:MM (host time).' },
+    model: { type: 'string', description: 'Optional "provider/model", e.g. "claude/claude-sonnet-5-5"; default: the box default.' },
+  }, required: ['name', 'prompt', 'kind'] },
+}, {
+  name: 'schedule_list',
+  description: 'The box\'s schedules (prompts that run on their own): name, when, on or off, the last run.',
+  inputSchema: { type: 'object', properties: {} },
+}, {
   name: 'kb_read',
   description: 'Read the owner\'s knowledge base: one entry by id (e.g. "k12"), every entry of a topic (tasks, ' +
     'environments, deploy, operations, testing, projects, writing, replies, conflicts, workflow), or with no arguments ' +
@@ -227,6 +254,20 @@ async function boxCall(name, args) {
   return 'Sent to "' + o.title + '"' + (o.woke ? ' (it was not running: started it to read the message)' : '') +
     '. Its answer comes back as a SendMessage from that session.';
 }
+async function scheduleCall(name, args) {
+  if (name === 'schedule_list') {
+    const o = await api('GET', '/chat/api/schedules');
+    if (!o.ok) throw new Error(o.error || 'failed');
+    if (!o.schedules.length) return 'No schedules yet.';
+    return o.schedules.map((x) => '- ' + x.name + ' · ' + x.when + ' · ' + (x.enabled ? 'on' : x.proposedBy ? 'off, waits for the user to turn it on' : 'off') +
+      (x.last ? ' · last run ' + new Date(x.last.at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC: ' + x.last.state + (x.last.summary ? ' (' + x.last.summary + ')' : '') : '') +
+      ' · folder ' + x.folder).join('\n');
+  }
+  const o = await api('POST', '/chat/api/schedules', Object.assign({}, args || {}, { from: process.env.CB_SESSION || '' }));
+  if (!o.ok) throw new Error(o.error || 'failed');
+  return 'Made the schedule "' + o.schedule.name + '" (' + o.schedule.when + '), switched OFF. Tell the user to turn it on in ' +
+    'Schedules in the sidebar. Its runs work in ' + o.schedule.folder + ' (STATE.md there is their memory).';
+}
 async function vaultCall(name, args) {
   if (name === 'vault_list') {
     const o = await api('POST', '/chat/api/vault/catalog', {});
@@ -293,6 +334,11 @@ function handle(msg) {
     if (name === 'kb_search' || name === 'kb_read') {
       try { reply(id, { content: [{ type: 'text', text: kbCall(name, params.arguments) }] }); }
       catch (e) { reply(id, { content: [{ type: 'text', text: 'Knowledge base: ' + e.message }], isError: true }); }
+      return;
+    }
+    if (name === 'schedule_create' || name === 'schedule_list') {
+      scheduleCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
+        (e) => reply(id, { content: [{ type: 'text', text: 'Schedules: ' + e.message }], isError: true }));
       return;
     }
     if (name === 'env_check') {
