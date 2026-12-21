@@ -420,6 +420,11 @@ class Chat {
       this.turn = [];
       this.emit({ ev: 'msg', m });
       if (this.state !== 'requires_action') this.setState('idle');
+      // messages queued for after this turn (apiCompact): pushed together, the SDK runs them in order
+      if (this.after && this.after.length && this.state === 'idle') {
+        const next = this.after.splice(0);
+        setTimeout(() => { (async () => { for (const t of next) await this.send(t); })().catch((e) => log(this.name, 'after-turn', e.message)); }, 300);
+      }
       return;
     }
     // task_* frames: skills such as /code-review run as a forked sub-agent; the launcher shows
@@ -1438,6 +1443,31 @@ async function apiStatus(token) {
   return out;
 }
 
+// Compact a session and reload its saved context (cb-mcp session_compact, the compress-save skill):
+// /compact and then "read <file>" are sent once the session's current turn ends.
+async function apiCompact(o) {
+  o = o || {};
+  const token = String(o.session || ''), file = String(o.file || '').trim();
+  if (!token) throw new Error('no session: this works from a claude-box session');
+  if (!path.isAbsolute(file)) throw new Error('file must be an absolute path');
+  let st; try { st = fs.statSync(file); } catch (_) { throw new Error('no such file: ' + file); }
+  if (!st.isFile() || st.size < 20) throw new Error('the file is empty: save the context first');
+  const rec = await registry.get(token);
+  const c = chatByToken(rec, token);
+  if (!c || !c.q) {
+    if (rec && rec.live) throw new Error('this session runs in the console: ask the user to type /compact, then to say "read ' + file + '"');
+    throw new Error('this session is not running as a web chat');
+  }
+  c.after = [
+    '/compact The full context of this session is saved in ' + file + '. In the summary keep: that file\'s path, that it must be read in full ' +
+      'right after this, and the exact next step.',
+    '[claude-box: the context was compacted. Read ' + file + ' in full now - it is the saved state of this session. Then tell the user in ' +
+      'two or three lines where things stand and continue from its next step, unless it says to wait for the user.]',
+  ];
+  if (c.state === 'idle') { const next = c.after.splice(0); (async () => { for (const t of next) await c.send(t); })().catch((e) => log('compact', e.message)); }
+  return { queued: true, file };
+}
+
 async function getSdk() { await sdkReady; return sdk; }
 
 // ---------- for the Inbox coordinator (web-inbox.js) ----------
@@ -1524,5 +1554,5 @@ function forkFrom(chat, uuid) {
   return { cid: newId, name };
 }
 
-module.exports = { Chat, ctxView, usageView, launchDir, sessionTitles, tailPage, forkFrom, runInShell, agentUsage, agentFacts, handleUpgrade, decorate, dirs, stopByToken, info, rename, apiNew, apiStatus, apiSessions, apiSend, getSdk,
+module.exports = { apiCompact, Chat, ctxView, usageView, launchDir, sessionTitles, tailPage, forkFrom, runInShell, agentUsage, agentFacts, handleUpgrade, decorate, dirs, stopByToken, info, rename, apiNew, apiStatus, apiSessions, apiSend, getSdk,
   pendingPerms, answerPerm, sendTo, transcriptPath };
