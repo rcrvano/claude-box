@@ -179,6 +179,8 @@ is back (a daily one only if less than 6 hours late). Times are the host's (`HOS
 with the `schedule_create` tool ("check this every 15 minutes"), but it starts switched off until you turn it on.
 Stored in `~/.claude/web-schedules.json`; `WEB_SCHEDULES=0` turns the timer off.
 
+**PR review** — its own item in the menu: pick repos (clones in `/workspace/repos`, or any `owner/repo`), the skill (`pr-review` or `/code-review`), its level, how often to check and the model. A check is code, not a model: it lists the open PRs with `gh` and costs nothing when none changed. A new PR, or new commits in one, waits until the author has been quiet for 10 minutes, then gets a new session in its own checkout (`/workspace/pr-review/<owner>-<repo>-<n>`); a re-review gets the earlier findings and looks at what changed since. The mode decides what reaches GitHub: *Only watch* posts nothing (post a review by hand from the page), *Comment* posts critical/high issues as a COMMENT review, *Comment + approve* also approves when nothing blocks, CI is green and the diff has no migrations, infra or secrets files. Never the same issue twice, never past the reviewed commit, never your own PRs, never a merge. Review sessions stay out of the sidebar and the Inbox; the page lists each PR with its reviews, findings and what was posted.
+
 **Sessions talk to each other, sleeping ones too**: Claude Code's `ListAgents` / `SendMessage` reach only
 sessions that run right now. The box's MCP server adds `box_sessions` (every session, stopped ones included)
 and `box_send`: a message for a stopped chat session resumes it with its whole history, it reads the message

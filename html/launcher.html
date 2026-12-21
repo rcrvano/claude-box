@@ -248,6 +248,78 @@
   #scheddlg .ft{display:flex;align-items:center;gap:8px;padding:14px 22px;border-top:1px solid var(--line)}
   #scheddlg .ft .sp{flex:1}
   @media (max-width:760px){ #schedv .rpage{flex-direction:column} #schedv .rlist{width:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)} }
+  #revv{position:absolute;inset:0;z-index:4;overflow:auto;background:var(--paper);display:none}
+  #revv.on{display:block}
+  #revv .sin{max-width:960px;margin:0 auto;padding:18px 24px 40px;display:flex;flex-direction:column;gap:12px}
+  #revv .shd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  #revv .shd p{margin:0;color:var(--slate);flex-basis:100%}
+  #revv .sp{flex:1}
+  #revv .srow{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  #revv .srow .bd{flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
+  #revv .srow .nm{font-weight:600;color:var(--ink);font-size:14.5px}
+  #revv .srow .wh{color:var(--slate);font-weight:400;margin-left:8px;font-size:13px}
+  #revv .srow .ls{color:var(--slate);font-size:12.5px}
+  #revv .srow .ls.found{color:var(--needs)} #revv .srow .ls.failed{color:var(--bad)}
+  #revv .prop{flex-basis:100%;font-size:12.5px;color:var(--needs);background:var(--warn-bg);border-radius:8px;padding:6px 10px}
+  #revv .sw{width:38px;height:22px;border-radius:11px;border:0;background:var(--focus);position:relative;flex:none;cursor:pointer;padding:0}
+  #revv .sw::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+  #revv .sw.on{background:var(--iris)} #revv .sw.on::after{left:19px}
+  #revv .sempty{padding:40px 10px;text-align:center;color:var(--mute);line-height:1.6}
+  #revv .serr{color:var(--bad);font-size:12.5px}
+  #revv .rpage{display:flex;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:520px}
+  #revv .rlist{width:320px;flex:none;border-right:1px solid var(--line);overflow:auto;max-height:70vh}
+  #revv .rlist .rh{padding:10px 14px;font:600 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+  #revv .ritem{display:flex;gap:10px;align-items:flex-start;padding:9px 14px;cursor:pointer;border-left:3px solid transparent}
+  #revv .ritem:hover{background:var(--hover)} #revv .ritem.sel{background:var(--tint);border-left-color:var(--iris)}
+  #revv .ritem .d{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none;background:var(--focus)}
+  #revv .ritem.found .d,#revv .ritem.waiting .d{background:var(--wait)} #revv .ritem.failed .d{background:var(--err)}
+  #revv .ritem.running .d{background:var(--live)}
+  #revv .ritem b{display:block;color:var(--ink);font-weight:600} #revv .ritem span{color:var(--slate);font-size:12.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px}
+  #revv .ritem.quiet span{color:var(--mute)}
+  #revv .rview{flex:1;min-width:0;padding:18px 24px;display:flex;flex-direction:column;gap:12px}
+  #revv .rview .ask{align-self:flex-end;max-width:85%;background:var(--bubble);border-radius:12px;padding:10px 14px;white-space:pre-wrap;line-height:1.5}
+  #revv .rview .ask small{display:block;color:var(--mute);font-size:11px;margin-bottom:4px}
+  #revv .rview .ans{line-height:1.6;color:var(--body)}
+  #revv .rview .meta{color:var(--mute);font-size:12px}
+  #revv .rview textarea{width:100%;box-sizing:border-box;border:1px solid var(--focus);border-radius:10px;padding:10px;font:inherit;resize:vertical;min-height:54px;background:var(--panel);color:var(--body)}
+  #revv .racts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #revv .lnk,#revdlg .lnk{border:0;background:none;color:var(--slate);font:600 12.5px var(--sans);cursor:pointer;padding:6px 4px}
+  #revv .lnk:hover,#revdlg .lnk:hover{color:var(--ink)}
+  #revdlg{position:fixed;inset:0;z-index:60;background:var(--backdrop);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
+  #revdlg.on{display:flex}
+  #revdlg .box{background:var(--panel);border-radius:14px;width:640px;max-width:100%;box-shadow:0 20px 50px rgba(14,17,22,.25)}
+  #revdlg .hd{display:flex;align-items:center;padding:16px 22px;border-bottom:1px solid var(--line)}
+  #revdlg .hd h3{margin:0;font:600 18px var(--display);color:var(--ink)}
+  #revdlg .bd{padding:18px 22px;display:flex;flex-direction:column;gap:16px}
+  #revdlg label.f{display:flex;flex-direction:column;gap:6px} #revdlg label.f>span,#revdlg .f>span{font-weight:600;color:var(--ink)}
+  #revdlg input,#revdlg textarea,#revdlg select{font:inherit;border:1px solid var(--focus);border-radius:8px;padding:8px 10px;background:var(--panel);color:var(--body)}
+  #revdlg textarea{resize:vertical;line-height:1.5;min-height:110px}
+  #revdlg .when{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #revdlg .when input[type=text]{width:64px}
+  #revdlg .hint{color:var(--mute);font-size:12px}
+  #revdlg .ft{display:flex;align-items:center;gap:8px;padding:14px 22px;border-top:1px solid var(--line)}
+  #revdlg .ft .sp{flex:1}
+  @media (max-width:760px){ #revv .rpage{flex-direction:column} #revv .rlist{width:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)} }
+  #revv .ritem.done .d{background:var(--live)} #revv .ritem.bad .d{background:var(--err)} #revv .ritem.error .d{background:var(--err)}
+  #revv .ritem.waiting .d,#revv .ritem.baseline .d,#revv .ritem.paused .d,#revv .ritem.closed .d{background:var(--focus)}
+  #revv .ritem.running .d{background:var(--iris)} #revv .ritem.att b::after{content:' •';color:var(--iris)}
+  #revv .ritem .rp{font:500 11.5px var(--mono,monospace);color:var(--mute)}
+  #revv .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  #revv .seg button{border:0;background:var(--panel);color:var(--body);font:500 12.5px var(--sans);padding:6px 11px;cursor:pointer}
+  #revv .seg button+button{border-left:1px solid var(--line)} #revv .seg button.on{background:var(--iris);color:#fff;font-weight:600}
+  #revv .hist{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  #revv .hist .hr{display:flex;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;flex-wrap:wrap} #revv .hist .hr+.hr{border-top:1px solid var(--line)}
+  #revv .hist .hr.sel{background:var(--tint)} #revv .hist .hr:hover{background:var(--hover)}
+  #revv .mono{font-family:var(--mono,monospace);font-size:12px}
+  #revv .pill{border-radius:6px;padding:2px 8px;font-weight:600;font-size:12px;background:var(--hover);color:var(--slate)}
+  #revv .pill.ok{background:var(--ok-bg,#e7f6ec);color:var(--ok,#15803d)} #revv .pill.bad{background:var(--bad-bg,#fdecea);color:var(--bad)}
+  #revv .fnd{display:flex;flex-direction:column;gap:6px} #revv .fnd .f{line-height:1.5}
+  #revv .fnd .sv{font-weight:600;text-transform:capitalize} #revv .sv.critical,#revv .sv.high{color:var(--bad)} #revv .sv.medium{color:var(--needs)} #revv .sv.low{color:var(--mute)}
+  #revv .post{border:1px dashed var(--focus);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  #revdlg .opts{display:flex;flex-direction:column;gap:6px} #revdlg .opts label{display:flex;gap:8px;align-items:baseline;font-weight:400}
+  #revdlg .repos{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;max-height:220px;overflow:auto}
+  #revdlg .repos label{display:flex;gap:8px;align-items:center;font:12.5px var(--mono,monospace)}
+  #revdlg .rule{background:var(--hover);border-radius:10px;padding:10px 14px;line-height:1.6;font-size:12.5px}
   .searchbox input[type=text]{width:100%;padding:8px 10px 8px 32px;border:1px solid transparent;border-radius:9px;
            background:transparent;font:14px var(--sans);color:var(--ink)}
   .searchbox input[type=text]:hover{background:var(--hover)}
@@ -1542,6 +1614,7 @@
   <button id="inboxbtn" class="navbtn" type="button" title="Sessions that need a look: questions, permissions, problems, finished work"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg></span>Inbox<span class="ibadge hidden" id="ibadge"></span></button>
   <button id="vaultbtn" class="navbtn" type="button" title="Vault: your keys, tokens and env files; sessions ask, you allow"><span class="ico">🔐</span>Vault<span class="vbadge hidden" id="vaultn"></span></button>
   <button id="schedbtn" class="navbtn" type="button" title="Schedules: prompts that run on their own, a new session each run"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span>Schedules<span class="ibadge hidden" id="schedn" title="Made by a session: waits for you to turn it on"></span></button>
+  <button id="revbtn" class="navbtn" type="button" title="PR review: other people's pull requests reviewed automatically"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5"/></svg></span>PR review<span class="ibadge hidden" id="revn" title="Reviews you have not looked at yet"></span></button>
   <button id="kbbtn" class="navbtn" type="button" title="Knowledge base: how you work, learned nightly from your sessions; sessions look it up"><span class="ico">📚</span>Knowledge base</button>
   <button id="sshbtn" class="navbtn hidden" type="button" title="git signs commits with an ssh key that has a passphrase: unlock it once for every session until the box restarts"><span class="ico">🔑</span>Unlock signing key</button>
   <div class="searchbox">
@@ -1644,6 +1717,7 @@
     <div class="thead"><b id="statt"></b><button class="btn ghost" type="button" id="statclose">Close</button></div>
     <div class="tbody" id="statbody"></div>
   </div></div>
+  <div id="revdlg" role="dialog" aria-modal="true" aria-label="PR review settings"><div class="box" id="revdlgbox"></div></div>
   <div id="scheddlg" role="dialog" aria-modal="true" aria-label="Schedule"><div class="box" id="scheddlgbox"></div></div>
   <div id="setd" role="dialog" aria-modal="true" aria-label="Settings"><div class="sbx">
     <aside class="srail"><div class="brand" id="setbrand">claude-box</div><nav id="setnav"></nav></aside>
@@ -1678,6 +1752,7 @@
     <div id="inboxv"><div class="iin" id="ibody"></div></div>
     <div id="kbv"><div class="kin" id="kbbody"></div></div>
     <div id="schedv"><div class="sin" id="schedbody"></div></div>
+    <div id="revv"><div class="sin" id="revbody"></div></div>
     <div id="prv"></div>
     <div id="blank"><div class="inner">
       <div class="fhead"><h2>Workspace</h2><span class="root" id="wsroot"></span></div>
@@ -1963,6 +2038,7 @@ function archRows(rows){ ARCH_ROWS=(rows||[]).filter(function(s){ return s.archi
 var ROWS=[], BYTOK={};
 var PANES={};          // key (token, or "new-N" until Claude reports the session) -> pane
 var KB={open:false, data:null, topic:'all', q:'', edit:null, err:'', timer:null};   // Knowledge base view state
+var REV={open:false, data:null, sel:null, rsel:{}, reply:{}, err:'', repos:null, timer:null};   // PR review view state (web-review.js)
 var SCHED={open:false, data:null, page:null, runs:{}, sel:{}, detail:{}, reply:{}, err:{}, edit:null, timer:null};   // Schedules view state (web-auto.js)
 var INBOX={open:false, data:null, by:{}, filter:'all', reply:{}, busy:{}, err:{}, timer:null, sig:''};   // Inbox view state (see the Inbox section)
 var ACTIVE=null;       // active pane key; null -> the "new session" page
@@ -2410,6 +2486,7 @@ function activate(key){
   if(INBOX.open) closeInbox(true);
   if(KB.open) closeKb(true);
   if(SCHED.open) closeSched(true);
+  if(REV.open) closeRev(true);
   if(VOICE.active && VOICE.active!==p) VOICE.stop(true);
   var switched=ACTIVE!==key;
   ACTIVE=key; p.used=Date.now();
@@ -2605,7 +2682,7 @@ function ctxRender(){
   var items=(p && p.mode==='chat'||p && p.token) ? (p.ctx||[]) : [];
   var hid=p?ctxHidden(p):{};
   items=items.filter(function(it){ return !hid[it.key] && it.url; });
-  if(!p || !items.length || INBOX.open || KB.open || SCHED.open){ bar.classList.add('hidden'); bar.innerHTML=''; bar.dataset.sig=''; return; }
+  if(!p || !items.length || INBOX.open || KB.open || SCHED.open || REV.open){ bar.classList.add('hidden'); bar.innerHTML=''; bar.dataset.sig=''; return; }
   var by={pr:[], slack:[], jira:[]}; items.forEach(function(it){ if(by[it.kind]) by[it.kind].push(it); });
   // PRs by how much they want attention: changes requested -> review needed -> failed CI -> other
   // open -> drafts -> merged/closed last. Newer first inside a class.
@@ -2725,6 +2802,7 @@ function showBlank(){
   if(INBOX.open) closeInbox(true);
   if(KB.open) closeKb(true);
   if(SCHED.open) closeSched(true);
+  if(REV.open) closeRev(true);
   ACTIVE=null; Object.keys(PANES).forEach(function(k){ var q=PANES[k];
     if(q.el) q.el.classList.remove('on'); if(q.iframe) q.iframe.classList.remove('on'); });
   if(BCLIP) BCLIP.classList.add('hidden');
@@ -5205,6 +5283,7 @@ instLoad(); instRender();
 function renderTop(){
   var p=PANES[ACTIVE], ttl=$('ttl'), pop=$('popout'), seg=$('modeseg');
   ctxRender();
+  if(REV.open){ ttl.textContent='PR review'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='PR review · claude-box'; return; }
   if(SCHED.open){ ttl.textContent='Schedules'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Schedules · claude-box'; return; }
   if(KB.open){ ttl.textContent='Knowledge base'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Knowledge base · claude-box'; return; }
   if(INBOX.open){ ttl.textContent='Inbox'; pop.classList.add('hidden'); seg.classList.add('hidden'); document.title='Inbox · claude-box'; return; }
@@ -5334,6 +5413,7 @@ function openKb(){
   if(VOICE.active) VOICE.stop(true);
   if(INBOX.open) closeInbox(true);
   if(SCHED.open) closeSched(true);
+  if(REV.open) closeRev(true);
   KB.open=true; $('kbv').classList.add('on'); $('kbbtn').classList.add('on');
   $('app').classList.remove('drawer'); renderTop(); renderKb(); kbLoad().then(kbPoll);
 }
@@ -5442,6 +5522,7 @@ function openInbox(){
   if(VOICE.active) VOICE.stop(true);
   if(KB.open) closeKb(true);
   if(SCHED.open) closeSched(true);
+  if(REV.open) closeRev(true);
   INBOX.open=true; $('inboxv').classList.add('on'); $('inboxbtn').classList.add('on');
   $('app').classList.remove('drawer'); renderTop(); renderInbox(); inboxLoad(); inboxPoll();
 }
@@ -5545,6 +5626,7 @@ function openSched(id){
   if(VOICE.active) VOICE.stop(true);
   if(INBOX.open) closeInbox(true);
   if(KB.open) closeKb(true);
+  if(REV.open) closeRev(true);
   SCHED.open=true; SCHED.page=id||null; $('schedv').classList.add('on'); $('schedbtn').classList.add('on');
   $('app').classList.remove('drawer'); renderTop(); renderSched();
   schedLoad().then(function(){ if(SCHED.page) return schedRuns(SCHED.page); }); schedPoll();
@@ -5715,6 +5797,219 @@ $('schedbody').addEventListener('click', function(e){
     .catch(function(er){ SCHED.err[id]=er.message; renderSched(); }).finally(function(){ b.disabled=false; });
 });
 schedLoad(); schedPoll();
+
+// ---------- PR review (web-review.js) ----------
+var REV_MODES={watch:'Only watch', comment:'Comment', approve:'Comment + approve'};
+var REV_VERDICT={ok:'OK', changes:'Changes', blocked:'Blocked'};
+function revLoad(){
+  return fetch('review').then(function(r){ return r.ok?r.json():null; }).then(function(d){
+    if(!d) return; REV.data=d;
+    var b=$('revn'); b.textContent=d.attention||''; b.classList.toggle('hidden', !d.attention);
+    if(REV.open) renderRev();
+  }).catch(function(){});
+}
+function revPoll(){ clearTimeout(REV.timer); REV.timer=setTimeout(function(){ revLoad().then(revPoll); }, REV.open?8000:60000); }
+function openRev(){
+  if(VOICE.active) VOICE.stop(true);
+  if(INBOX.open) closeInbox(true);
+  if(KB.open) closeKb(true);
+  if(SCHED.open) closeSched(true);
+  REV.open=true; $('revv').classList.add('on'); $('revbtn').classList.add('on');
+  $('app').classList.remove('drawer'); renderTop(); renderRev(); revLoad(); revPoll();
+}
+function closeRev(quiet){
+  REV.open=false; $('revv').classList.remove('on'); $('revbtn').classList.remove('on');
+  if(!quiet) renderTop();
+}
+function revPr(ref){ return ((REV.data&&REV.data.prs)||[]).filter(function(p){ return p.ref===ref; })[0]; }
+function revShort(p){ return p.repo.split('/')[1]+' #'+p.number; }
+function revWhen(s){
+  var e=s.every%60?'every '+s.every+' min':s.every===60?'every hour':'every '+(s.every/60)+' h';
+  return e+(s.from&&s.to?', '+s.from+'–'+s.to:'')+(s.weekdays?', weekdays':'');
+}
+// one line about where a PR stands, for the list
+function revLine(p){
+  var r=p.last;
+  if(p.status==='running') return 'Reviewing… '+Math.max(1,Math.round((Date.now()-(p.startedAt||Date.now()))/60000))+' min · '+(p.why||'')+(p.waitsFor?' · '+p.waitsFor:'');
+  if(p.status==='waiting') return (p.why||'Waiting')+' · reviews after '+((REV.data&&REV.data.quietMin)||10)+' quiet min';
+  if(p.status==='baseline') return 'Open before the watch started';
+  if(p.status==='paused') return 'Skipped by you';
+  if(p.status==='error') return 'Failed: '+(p.error||'');
+  if(p.status==='closed') return 'Closed';
+  if(!r) return p.status;
+  return revWould(r, true)+(p.closed?' · closed':'');
+}
+function revWould(r, short){
+  if(r.state==='outdated') return 'Stopped: '+(r.summary||'new commits');
+  if(r.state==='error') return 'Failed: '+(r.summary||'');
+  var n=(r.findings||[]).filter(function(f){ return f.severity==='critical'||f.severity==='high'; }).length;
+  var watch=REV.data&&REV.data.settings.mode==='watch';
+  if(r.posted) return r.posted.action==='approve'?'Approved':'Posted '+r.posted.count+' issue'+(r.posted.count>1?'s':'');
+  if(r.would&&r.would.action==='comment') return (watch?'Would comment':'Comments')+' · '+n+' critical/high';
+  if(r.would&&r.would.action==='approve') return r.note||(watch||REV.data.settings.mode==='comment'?'Would approve':'Approve');
+  return (r.would&&r.would.note)||'Nothing to post';
+}
+function revCls(p){
+  var r=p.last;
+  if(['running','waiting','baseline','paused','error','closed'].indexOf(p.status)>=0) return p.status;
+  return r&&r.would&&r.would.action==='comment'?'bad':'done';
+}
+function renderRev(){
+  var el=$('revbody'), d=REV.data;
+  if(!d){ el.innerHTML='<div class="sempty">Loading…</div>'; return; }
+  if(d.enabled===false){ el.innerHTML='<div class="sempty">PR review is off in this box.</div>'; return; }
+  var s=d.settings;
+  var h='<div class="shd"><h2 style="margin:0;font:600 22px var(--display);color:var(--ink)">PR review</h2>'+
+    '<span style="color:var(--slate)">'+(s.enabled?esc(s.repos.length+' repo'+(s.repos.length>1?'s':'')+' · '+(s.skill==='code-review'?'/code-review ':'pr-review ')+s.level+' · '+revWhen(s)+(d.next?' · next check '+schedTime(d.next):'')):'Off')+'</span><span class="sp"></span>'+
+    '<div class="seg" role="radiogroup" aria-label="What it may do on GitHub">'+Object.keys(REV_MODES).map(function(m){ return '<button type="button" data-ra="mode" data-m="'+m+'" class="'+(s.mode===m?'on':'')+'" role="radio" aria-checked="'+(s.mode===m)+'">'+REV_MODES[m]+'</button>'; }).join('')+'</div>'+
+    '<button class="btn ghost" type="button" data-ra="check"'+(s.enabled?'':' disabled')+'>Check now</button>'+
+    '<button class="btn ghost" type="button" data-ra="settings">Settings</button>'+
+    '<p>Other people\'s pull requests in your repos: a new session reviews each new PR and each batch of new commits.</p></div>';
+  if(REV.err) h+='<div class="serr">'+esc(REV.err)+'</div>';
+  (d.errors||[]).forEach(function(e){ h+='<div class="serr">'+esc((e.repo?e.repo+': ':'')+e.error)+'</div>'; });
+  var prs=d.prs||[];
+  if(!s.enabled && !prs.length){
+    el.innerHTML=h+'<div class="sempty">Not set up yet.<br>Pick the repos, the skill and how often to check — new PRs get reviewed on their own.<br><br><button class="btn" type="button" data-ra="settings">Set up PR review</button></div>'; return;
+  }
+  var groups=[
+    ['Reviewing now · '+d.running+' of '+d.maxParallel, prs.filter(function(p){ return p.status==='running'; })],
+    ['Waiting', prs.filter(function(p){ return p.status==='waiting'; })],
+    ['Reviewed', prs.filter(function(p){ return p.status==='done'||p.status==='error'; })],
+    ['Open before the start', prs.filter(function(p){ return p.status==='baseline'; })],
+    ['Skipped', prs.filter(function(p){ return p.status==='paused'; })]
+  ];
+  if(!REV.sel || !revPr(REV.sel)){ var f=groups[2][1][0]||groups[0][1][0]||prs[0]; REV.sel=f&&f.ref; }
+  h+='<div class="rpage"><div class="rlist">';
+  var any=false;
+  groups.forEach(function(g){ if(!g[1].length) return; any=true;
+    h+='<div class="rh">'+esc(g[0])+'</div>'+g[1].map(function(p){
+      var att=(p.status==='done'&&!p.seen)||p.status==='error'||p.waitsFor;
+      return '<div class="ritem '+revCls(p)+(p.ref===REV.sel?' sel':'')+(att?' att':'')+'" data-ref="'+esc(p.ref)+'"><span class="d"></span><div style="min-width:0"><b><span class="rp">'+esc(revShort(p))+'</span> '+esc(p.title||'')+'</b><span>'+esc(revLine(p))+'</span></div></div>';
+    }).join('');
+  });
+  var sk=d.skipped||[];
+  if(sk.length) h+='<div class="rh">Not reviewed</div>'+sk.slice(0,30).map(function(x){ return '<div class="ritem closed"><span class="d"></span><div style="min-width:0"><b><span class="rp">'+esc(x.repo.split('/')[1]+' #'+x.number)+'</span> '+esc(x.title||'')+'</b><span>'+esc(x.why)+'</span></div></div>'; }).join('');
+  if(!any && !sk.length) h+='<div class="sempty" style="padding:30px 14px">No open PRs yet'+(d.lastScan?' (checked '+esc(schedTime(d.lastScan))+')':'')+'.</div>';
+  h+='</div><div class="rview">'+revDetail(revPr(REV.sel))+'</div></div>';
+  var fo=document.activeElement, had=fo&&fo.dataset&&fo.dataset.rr, pos=had&&fo.selectionStart;
+  el.innerHTML=h;
+  if(had){ var t=el.querySelector('textarea[data-rr]'); if(t){ t.focus(); try{ t.setSelectionRange(pos,pos); }catch(e){} } }
+  var cur=revPr(REV.sel); if(cur && cur.status==='done' && !cur.seen){ cur.seen=true; schedPost('review/seen', {ref:cur.ref}).then(revLoad).catch(function(){}); }
+}
+function revDetail(p){
+  if(!p) return '<div class="meta">Pick a PR on the left.</div>';
+  var h='<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><a href="'+esc(p.url)+'" target="_blank" rel="noopener" style="font:600 17px var(--display)">'+esc(p.repo+' #'+p.number)+'</a>'+
+    '<span style="font-size:15px;color:var(--ink)">'+esc(p.title||'')+'</span><span style="color:var(--slate)">· by '+esc(p.author||'?')+'</span></div>';
+  if(p.waitsFor) h+='<div class="serr">'+esc(p.waitsFor)+' — open the conversation to answer.</div>';
+  var revs=p.reviews||[], rid=REV.rsel[p.ref], r=revs.filter(function(x){ return String(x.at)===rid; })[0]||revs[0];
+  if(revs.length) h+='<div class="hist">'+revs.map(function(x, i){
+    var pill=x.state==='done'?(x.would&&x.would.action==='comment'?'bad':'ok'):'';
+    return '<div class="hr'+(x===r?' sel':'')+'" data-rat="'+esc(String(x.at))+'"><span style="color:var(--slate);min-width:90px">'+esc(schedTime(x.at))+'</span><span class="mono">'+esc(String(x.sha||'').slice(0,7))+'</span>'+
+      '<span>Review '+(revs.length-i)+(x.kind==='incremental'?' · new commits':' · whole PR')+'</span><span class="sp" style="flex:1"></span><span class="pill '+pill+'">'+esc(revWould(x))+'</span></div>';
+  }).join('')+'</div>';
+  if(p.status==='running') h+='<div class="meta">Reviewing since '+esc(schedTime(p.startedAt))+'…</div>';
+  else if(p.status==='waiting') h+='<div class="meta">'+esc(revLine(p))+'</div>';
+  else if(p.status==='baseline') h+='<div class="meta">This PR was open before the watch started: it gets reviewed when new commits come in, or now if you press Review.</div>';
+  if(r && r.state==='done'){
+    h+='<div class="ans"><div style="font-weight:600;margin-bottom:4px">'+esc(r.summary||REV_VERDICT[r.verdict]||'')+'</div>';
+    (r.fixed||[]).forEach(function(t){ h+='<div>✓ <span style="color:var(--slate)">fixed</span> '+esc(t)+'</div>'; });
+    h+='</div>';
+    if((r.findings||[]).length) h+='<div class="fnd">'+r.findings.map(function(f){
+      return '<details class="f"><summary><span class="sv '+esc(f.severity)+'">'+esc(f.severity)+'</span> · '+esc(f.title)+(f.file?' <span class="mono" style="color:var(--mute)">'+esc(f.file+(f.line?':'+f.line:''))+'</span>':'')+(f.source==='habits'?' <span class="meta">(reviewer habit, never posted)</span>':'')+'</summary><div style="padding:4px 0 6px 14px">'+md(f.body||'')+'</div></details>';
+    }).join('')+'</div>';
+    else h+='<div class="meta">No findings.</div>';
+    if((r.needs_human||[]).length) h+='<div><b>Needs a human</b>'+r.needs_human.map(function(x){ return '<div>· '+esc(x)+'</div>'; }).join('')+'</div>';
+    if((r.rollout||[]).length) h+='<div><b>Rollout</b>'+r.rollout.map(function(x){ return '<div>· '+esc(x)+'</div>'; }).join('')+'</div>';
+    var latest=r===revs.filter(function(x){ return x.state==='done'; })[0], mode=REV.data.settings.mode;
+    h+='<div class="post"><div class="meta">'+(r.posted?'Posted to GitHub'+(r.posted.url?': <a href="'+esc(r.posted.url)+'" target="_blank" rel="noopener">open</a>':''):mode==='watch'?'Would post to GitHub (Only watch mode — nothing posted)':'GitHub')+' · CI '+esc(r.ci||'?')+'</div>'+
+      '<div>'+esc(revWould(r))+(r.postError?' · <span style="color:var(--bad)">'+esc(r.postError)+'</span>':'')+'</div><div class="racts">';
+    if(latest && !r.posted && r.would && r.would.action==='comment') h+='<button class="btn" type="button" data-ra="post" data-ref="'+esc(p.ref)+'">Post this review</button>';
+    if(latest && !p.approved && r.would && r.would.action!=='comment') h+='<button class="btn'+(r.would.action==='approve'?'':' ghost')+'" type="button" data-ra="approve" data-ref="'+esc(p.ref)+'">Approve</button>';
+    h+='</div></div>';
+    h+='<div class="meta">'+(r.ms?Math.max(1,Math.round(r.ms/60000))+' min':'')+(r.cost!=null?' · $'+Number(r.cost).toFixed(2):'')+'</div>';
+  } else if(r) h+='<div class="serr">'+esc(revWould(r))+'</div>';
+  var tok=p.token||(r&&r.token);
+  h+='<div class="racts">'+(p.status!=='running'?'<button class="btn ghost" type="button" data-ra="now" data-ref="'+esc(p.ref)+'">'+(revs.length?'Review again':'Review')+'</button>':'')+
+    (p.status==='paused'?'<button class="btn ghost" type="button" data-ra="unskip" data-ref="'+esc(p.ref)+'">Watch again</button>':p.status!=='running'?'<button class="lnk" type="button" data-ra="skip" data-ref="'+esc(p.ref)+'">Skip this PR</button>':'')+
+    (tok?'<button class="lnk" type="button" data-ra="open" data-tok="'+esc(tok)+'">Open the whole conversation</button>':'')+'</div>';
+  if(tok) h+='<textarea data-rr="1" placeholder="Reply to this review, e.g. “also check the migration”">'+esc(REV.reply[p.ref]||'')+'</textarea>'+
+    '<div class="racts"><button class="btn" type="button" data-ra="reply" data-tok="'+esc(tok)+'" data-ref="'+esc(p.ref)+'">Send</button></div>';
+  return h;
+}
+// ---- settings dialog
+function revSettings(){
+  var s=Object.assign({}, REV.data.settings), known=(REV.repos||[]).slice();
+  s.repos.forEach(function(r){ if(known.indexOf(r)<0) known.push(r); });
+  var mods='<option value="">Default model</option>';
+  if(MODELS && MODELS.providers) MODELS.providers.forEach(function(p){ if(!p.connected||!p.models.length) return;
+    mods+='<optgroup label="'+esc(p.label)+'">'+p.models.map(function(m){ var r=p.id+'/'+m.id; return '<option value="'+esc(r)+'"'+(s.model===r?' selected':'')+'>'+esc(m.label||m.id)+'</option>'; }).join('')+'</optgroup>'; });
+  var every=(REV.data.every||[5,10,15,20,30,60]).map(function(n){ return '<option value="'+n+'"'+(s.every===n?' selected':'')+'>'+(n%60?'every '+n+' min':'every hour')+'</option>'; }).join('');
+  var radio=function(name, val, cur, label, hint){ return '<label><input type="radio" name="'+name+'" value="'+val+'"'+(cur===val?' checked':'')+'> <span><b>'+label+'</b> <span style="color:var(--slate)">'+hint+'</span></span></label>'; };
+  $('revdlgbox').innerHTML='<div class="hd"><h3>PR review</h3><span style="flex:1"></span><button class="iconbtn" type="button" data-rd="close" aria-label="Close">✕</button></div>'+
+    '<div class="bd"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input id="rd-on" type="checkbox"'+(s.enabled?' checked':'')+'> Watch these repos</label>'+
+    '<div class="f"><span>Repositories</span><div class="repos" id="rd-repos">'+(known.length?known.map(function(r){ return '<label><input type="checkbox" value="'+esc(r)+'"'+(s.repos.indexOf(r)>=0?' checked':'')+'> '+esc(r)+'</label>'; }).join(''):'<span class="hint">No clones in /workspace/repos — add one below.</span>')+'</div>'+
+      '<div class="when"><input id="rd-add" type="text" placeholder="owner/repo" style="width:220px" aria-label="Add a repository"><button class="btn ghost" type="button" data-rd="add">Add</button></div>'+
+      '<span class="hint">Drafts, your own PRs, bots and PRs quiet for 14 days are skipped. PRs open when a repo is added wait for new commits or your Review.</span></div>'+
+    '<div class="f"><span>Review with</span><div class="opts">'+radio('rd-skill','pr-review',s.skill,'pr-review','— the box skill: project rules, real checks, code-review, task fit, rollout')+radio('rd-skill','code-review',s.skill,'/code-review','— bugs only, faster and cheaper')+'</div></div>'+
+    '<label class="f"><span>Level</span><select id="rd-level" style="max-width:200px">'+(REV.data.levels||['low','medium','high','xhigh']).map(function(l){ return '<option'+(s.level===l?' selected':'')+'>'+l+'</option>'; }).join('')+'</select>'+
+      '<span class="hint" style="font-weight:400">low: few, sure findings · xhigh: many, some unsure, costs more</span></label>'+
+    '<div class="f"><span>Check for new PRs and commits</span><div class="when"><select id="rd-every">'+every+'</select><span>from</span><input id="rd-from" type="text" value="'+esc(s.from||'')+'" placeholder="9:00" aria-label="From"><span>to</span><input id="rd-to" type="text" value="'+esc(s.to||'')+'" placeholder="20:00" aria-label="To">'+
+      '<label style="display:flex;align-items:center;gap:6px"><input id="rd-wd" type="checkbox"'+(s.weekdays?' checked':'')+'> weekdays only</label></div>'+
+      '<span class="hint" style="font-weight:400">A check costs nothing when no PR changed. Up to '+(REV.data.maxParallel||3)+' reviews at once; a PR is reviewed '+(REV.data.quietMin||10)+' min after its last push.</span></div>'+
+    '<label class="f"><span>Model</span><select id="rd-model" style="max-width:260px">'+mods+'</select></label>'+
+    '<div class="f"><span>What it may do on GitHub</span><div class="opts">'+radio('rd-mode','watch',s.mode,'Only watch','— reviews show here, nothing is posted; post one by hand')+radio('rd-mode','comment',s.mode,'Comment','— posts critical/high issues as a review comment, never approves')+radio('rd-mode','approve',s.mode,'Comment + approve','— also approves when it is safe:')+'</div>'+
+      '<div class="rule">Approves only when there are no critical or high issues, CI is green and the diff has no migrations, infra or secrets files. Never your own PRs, never past the reviewed commit, never merges.</div></div>'+
+    '<div class="serr" id="rd-err"></div></div>'+
+    '<div class="ft"><span class="sp"></span><button class="btn ghost" type="button" data-rd="close">Cancel</button><button class="btn" type="button" data-rd="save">Save</button></div>';
+  $('revdlg').classList.add('on');
+}
+function revForm(){
+  var pick=function(n){ var x=document.querySelector('#revdlg input[name="'+n+'"]:checked'); return x&&x.value; };
+  return {enabled:$('rd-on').checked, repos:[].slice.call(document.querySelectorAll('#rd-repos input:checked')).map(function(x){ return x.value; }),
+    skill:pick('rd-skill'), level:$('rd-level').value, every:+$('rd-every').value, from:$('rd-from').value, to:$('rd-to').value,
+    weekdays:$('rd-wd').checked, model:$('rd-model').value, mode:pick('rd-mode')};
+}
+function revCloseDlg(){ $('revdlg').classList.remove('on'); }
+function revOpenSettings(){
+  Promise.all([MODELS?null:loadModels().catch(function(){}), REV.repos?null:fetch('review/repos').then(function(r){ return r.json(); }).then(function(o){ REV.repos=o.repos||[]; }).catch(function(){ REV.repos=[]; })])
+    .then(revSettings);
+}
+$('revdlg').addEventListener('keydown', function(e){ if(e.key==='Escape'){ e.preventDefault(); revCloseDlg(); } });
+$('revdlg').addEventListener('click', function(e){
+  if(e.target===$('revdlg')){ revCloseDlg(); return; }
+  var b=e.target.closest('[data-rd]'); if(!b) return; var a=b.dataset.rd;
+  if(a==='close'){ revCloseDlg(); return; }
+  if(a==='add'){ var v=$('rd-add').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'');
+    if(!/^[\w.-]+\/[\w.-]+$/.test(v)){ $('rd-err').textContent='Type it as owner/repo'; return; }
+    var box=$('rd-repos'); if(!box.querySelector('input[value="'+v+'"]')){ var l=document.createElement('label'); l.innerHTML='<input type="checkbox" checked> '+esc(v); l.firstChild.value=v; box.appendChild(l); }
+    $('rd-add').value=''; $('rd-err').textContent=''; return; }
+  if(a==='save'){ b.disabled=true;
+    schedPost('review/settings', revForm()).then(function(o){ REV.data=o; revCloseDlg(); renderRev(); })
+      .catch(function(er){ $('rd-err').textContent=er.message; }).finally(function(){ b.disabled=false; }); }
+});
+$('revbtn').addEventListener('click', function(){ if(REV.open){ closeRev(); if(!ACTIVE) showBlank(); else activate(ACTIVE); } else openRev(); });
+$('revbody').addEventListener('input', function(e){ if(e.target.dataset.rr && REV.sel) REV.reply[REV.sel]=e.target.value; });
+$('revbody').addEventListener('click', function(e){
+  if(e.target.closest('a,summary')) return;
+  var hr=e.target.closest('[data-rat]'); if(hr){ REV.rsel[REV.sel]=hr.dataset.rat; renderRev(); return; }
+  var ri=e.target.closest('.ritem[data-ref]'); if(ri && !e.target.closest('[data-ra]')){ REV.sel=ri.dataset.ref; renderRev(); return; }
+  var b=e.target.closest('[data-ra]'); if(!b) return;
+  var a=b.dataset.ra, ref=b.dataset.ref;
+  if(a==='settings'){ revOpenSettings(); return; }
+  if(a==='open'){ closeRev(true); openSession(b.dataset.tok); return; }
+  if(a==='reply'){ var t=(REV.reply[ref]||'').trim(); if(!t) return;
+    delete REV.reply[ref]; closeRev(true); openSession(b.dataset.tok);
+    var p=PANES[b.dataset.tok]; if(p&&p.ta){ p.ta.value=t; send(p); } return; }
+  if(a==='approve' && !confirm('Approve '+ref+' on GitHub from your account?')) return;
+  if(a==='post' && !confirm('Post this review to '+ref+' on GitHub from your account?')) return;
+  var req=a==='mode'?schedPost('review/settings', {mode:b.dataset.m}):a==='check'?schedPost('review/check'):
+    a==='now'?schedPost('review/now', {ref:ref}):a==='skip'?schedPost('review/skip', {ref:ref}):a==='unskip'?schedPost('review/skip', {ref:ref, skip:false}):
+    a==='post'?schedPost('review/post', {ref:ref}):a==='approve'?schedPost('review/post', {ref:ref, what:'approve'}):null;
+  if(!req) return;
+  REV.err=''; b.disabled=true;
+  req.then(function(){ return revLoad(); }).catch(function(er){ REV.err=er.message; renderRev(); }).finally(function(){ b.disabled=false; });
+});
+revLoad(); revPoll();
 
 // ---------- categories: storage + actions ----------
 function loadCats(){

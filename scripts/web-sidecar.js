@@ -131,7 +131,7 @@ let inbox = null;     // the Inbox coordinator: one card per session that needs 
 try {
   inbox = require(process.env.WEB_INBOX_MODULE || './web-inbox.js');
   if (chat && chat.getSdk) {
-    inbox.init({ getSdk: chat.getSdk, wire, listSessions: () => { const rows = chat.decorate(registry.list()); return auto ? auto.decorate(rows) : rows; }, pendingPerms: chat.pendingPerms,
+    inbox.init({ getSdk: chat.getSdk, wire, listSessions: () => { let rows = chat.decorate(registry.list()); if (auto) rows = auto.decorate(rows); return review ? review.decorate(rows) : rows; }, pendingPerms: chat.pendingPerms,
       answerPerm: chat.answerPerm, sendTo: chat.sendTo, transcriptPath: chat.transcriptPath, bgModel });
   }
 } catch (e) { console.error('inbox disabled:', e.message); }
@@ -149,6 +149,12 @@ try {
       } });
   }
 } catch (e) { console.error('schedules disabled:', e.message); auto = null; }
+let review = null;    // PR review: other people's PRs reviewed automatically, a new session per review (web-review.js)
+try {
+  review = require(process.env.WEB_REVIEW_MODULE || './web-review.js');
+  if (chat && chat.apiNew) review.init({ apiNew: chat.apiNew, apiStatus: chat.apiStatus, stop: chat.stopByToken, slotAt: auto ? auto.slotAt : null });
+  else review = null;
+} catch (e) { console.error('pr review disabled:', e.message); review = null; }
 let brief = null;     // the session brief for the right panel: task, PRs, signals, actions (web-brief.js)
 try {
   brief = require(process.env.WEB_BRIEF_MODULE || './web-brief.js');
@@ -623,6 +629,7 @@ const handler = (req, res) => {
       const t1 = Date.now();
       rows = chat ? chat.decorate(rows) : rows;
       if (auto) rows = auto.decorate(rows);
+      if (review) rows = review.decorate(rows);
       const t2 = Date.now();
       if (t2 - t0 > 500) console.error(`[sessions] slow: registry ${t1 - t0}ms, decorate ${t2 - t1}ms, ${rows.length} rows at ${new Date().toISOString()}`);
       json(res, 200, rows);
@@ -793,6 +800,10 @@ const handler = (req, res) => {
         }));
       });
       return;
+    }
+    if (path === '/review' || path.startsWith('/review/')) {  // PR review (web-review.js)
+      if (!review) { json(res, 503, { ok: false, error: 'PR review is off' }); return; }
+      review.route(path, req, res, readJson, json); return;
     }
     if (path === '/auto' || path.startsWith('/auto/')) {      // schedules (web-auto.js)
       if (!auto) { json(res, 503, { ok: false, error: 'schedules are off' }); return; }
