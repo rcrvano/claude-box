@@ -16,7 +16,7 @@
 //     {op:'close', key}                unsubscribe
 //     {op:'send', key, text, files?}   user message; files: [{name, type, data: base64}] (starts/resumes lazily)
 //     {op:'interrupt', key}            stop the current turn
-//     {op:'perm', key, id, allow, always?, answers?}   answer a permission / question request
+//     {op:'perm', key, id, allow?, always?, answers?, browserScope?}   Browser uses 'once' or 'session' instead of allow
 //     {op:'mode', key, mode}           permission mode (default|acceptEdits|plan|auto)
 //     {op:'open', key, cwd, title}     a new session; title = its name (kept like /rename)
 //     {op:'model', key, model}         "provider/model id" (web-models.js): same provider switches
@@ -74,6 +74,34 @@ const MAX_FILES = 20;
 const IDLE_MIN = parseInt(process.env.WEB_CHAT_IDLE_MINUTES || '60', 10);   // stop idle SDK processes
 const WS_ROOT = process.env.WORKSPACE_DIR || '/workspace';
 
+// An explicit Settings change replaces the policy object. Session grants reference that object,
+// so switching back to an earlier mode never revives an old grant.
+const BROWSER_FILE = path.join(require('os').homedir(), '.claude', 'web-browser-access.json');
+const BROWSER_MODES = ['ask', 'session', 'always'];
+let browserPolicy = { mode: 'session' };
+try {
+  const mode = JSON.parse(fs.readFileSync(BROWSER_FILE, 'utf8')).mode;
+  browserPolicy.mode = BROWSER_MODES.includes(mode) ? mode : 'ask';
+} catch (e) { if (e.code !== 'ENOENT') browserPolicy.mode = 'ask'; }
+function getBrowserAccess() { return browserPolicy.mode; }
+function setBrowserAccess(mode) {
+  if (!BROWSER_MODES.includes(mode)) throw new Error('Invalid browser access mode.');
+  fs.mkdirSync(path.dirname(BROWSER_FILE), { recursive: true, mode: 0o700 });
+  const tmp = BROWSER_FILE + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ mode }), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, BROWSER_FILE);
+  } catch (e) { try { fs.unlinkSync(tmp); } catch (_) {} throw e; }
+  if (mode !== browserPolicy.mode) browserPolicy = { mode };
+}
+const automatedRoots = [process.env.WEB_SCHEDULES_DIR || path.join(WS_ROOT, 'automations'),
+  process.env.WEB_REVIEW_DIR || path.join(WS_ROOT, 'pr-review')].map(dir => path.resolve(dir));
+function interactiveFolder(cwd) {
+  if (!cwd) return false;
+  const dir = path.resolve(cwd);
+  return !automatedRoots.some(root => dir === root || dir.startsWith(root + path.sep));
+}
+
 let WebSocketServer = null, sdk = null, loadError = null;
 try {
   WebSocketServer = require(path.join(MODULES, 'ws')).WebSocketServer;
@@ -104,7 +132,7 @@ const registry = {
   list() { try { return reg.list(); } catch (e) { log('registry list failed:', e.message); return []; } },
   async upsert(f) {
     try {
-      return reg.upsert({ cid: f.cid, cwd: f.cwd, name: f.name, tmux: f.name, state: f.state, title: f.title, mode: 'chat', model: f.model });
+      return reg.upsert({ cid: f.cid, cwd: f.cwd, name: f.name, tmux: f.name, state: f.state, title: f.title, mode: 'chat', model: f.model, scheduled: f.scheduled });
     } catch (e) { log('registry upsert failed:', e.message); return ''; }
   },
 };
@@ -323,7 +351,7 @@ class Chat {
     if (reg && this.cid) this.syncRegistry(reg);
   }
   async syncRegistry(state, title) {
-    const tok = await registry.upsert({ cid: this.cid, cwd: this.cwd, name: this.name, state, title, model: this.modelRef });
+    const tok = await registry.upsert({ cid: this.cid, cwd: this.cwd, name: this.name, state, title, model: this.modelRef, scheduled: !!this.onScheduleBlock });
     if (tok && tok !== this.token) { this.token = tok; this.emit({ ev: 'token', token: tok }); }
     if (this.wire) this.wire.update({ token: this.token, cid: this.cid });
   }
@@ -354,7 +382,8 @@ class Chat {
       // timeout: the hook waits for the user's answer; onFailure block: an error or a timeout means no
       // cb-guard.js: secret files (what the Vault wrote, .env, keys) never get read into the session
       hooks: { PreToolUse: [{ matcher: 'mcp__playwright__.*', timeout: 86400, onFailure: 'block', hooks: [(input, id, o) => this.browserGate(input, o)] },
-        { matcher: 'Read|Edit|MultiEdit|NotebookEdit|Grep|Bash', onFailure: 'block', hooks: [async (input) => guardHook(input)] }] },
+        { matcher: 'Read|Edit|MultiEdit|NotebookEdit|Grep|Bash', onFailure: 'block', hooks: [async (input) => guardHook(input)] },
+        { matcher: 'mcp__claude-box__vault_(request|run)', onFailure: 'block', hooks: [async (input) => this.scheduleGuard(input)] }] },
       // claude-notify (the tmux hook) must not touch the registry for chat-owned sessions —
       // this module keeps those records itself (see scripts/notify.sh).
       env: this.wire.env,
@@ -381,7 +410,7 @@ class Chat {
       log(this.name, 'query failed:', e && e.message);
       this.emit({ ev: 'error', text: String((e && e.message) || e) });
     }
-    this.q = null; this.input = null; this.turn = [];
+    this.q = null; this.input = null; this.turn = []; this.onScheduleBlock = null;
     if (this.wire) { this.wire.finish({ cid: this.cid, token: this.token }); this.wire = null; }
     for (const [id, p] of this.perms) { p.resolve({ behavior: 'deny', message: 'session stopped' }); this.emit({ ev: 'perm_done', id }); }
     this.perms.clear();
@@ -419,6 +448,7 @@ class Chat {
     }
     this.trackAgent(m);
     if (m.type === 'result') {
+      this.onScheduleBlock = null;  // a reply from Results is an interactive follow-up
       // a name picked when the session was opened (New session dialog): written like /rename once
       // the transcript exists, so Claude's own generated title does not replace it
       if (this.customTitle && this.cid) { const t = this.customTitle; this.customTitle = null; setTitle(this.cid, this.cwd, t).catch((e) => log(this.name, 'title', e.message)); }
@@ -498,20 +528,44 @@ class Chat {
       this.emit({ ev: 'info', info: this.info });
     } catch (e) { log(this.name, 'settings', e.message); }
   }
-  // One question per session before Claude uses the box's browser: what it does there, it does as the
-  // user, in every site the user signed in to. Allowed once, the rest of the session goes on its own.
+  // Serialize prompts, not decisions: parallel tools must never share an Allow once.
   async browserGate(input, o) {
-    const name = String((input && input.tool_name) || '');
-    if (!/^mcp__playwright__/.test(name) || this.browserAllowed) return {};
-    if (!this.browserAsking) {
-      this.browserAsking = this.askPermission('Browser', Object.assign({ action: name.replace(/^mcp__playwright__browser_|^mcp__playwright__/, '') }, (input && input.tool_input) || {}),
-        { decisionReason: 'Claude wants to use the box\'s browser, where you are signed in (GitHub, Slack, Jira…). Allowing lets it browse, click and type there for the rest of this session.', signal: o && o.signal })
-        .then((r) => { this.browserAsking = null; if (r && r.behavior === 'allow') this.browserAllowed = true; return r; });
+    const name = String(input?.tool_name || '');
+    if (!/^mcp__playwright__/.test(name)) return {};
+    if (this.browserGrant === browserPolicy) return {};
+    const q = this.q, signal = o?.signal;
+    const cancelled = () => signal?.aborted || q !== this.q;
+    const denied = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
+      permissionDecisionReason: 'Browser request denied or cancelled. Ask the user before trying again.' } };
+    while (this.browserAsking && !cancelled()) {
+      if (!signal) { await this.browserAsking; continue; }
+      // A cancelled agent must not wait for another agent's human approval.
+      let cancel;
+      const aborted = new Promise(resolve => { cancel = resolve; });
+      signal.addEventListener('abort', cancel, { once: true });
+      try { await Promise.race([this.browserAsking, aborted]); }
+      finally { signal.removeEventListener('abort', cancel); }
     }
-    const r = await this.browserAsking;
-    return r && r.behavior === 'allow'
-      ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'browser allowed for this session' } }
-      : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'The user did not allow the browser in this session. Ask them before trying again.' } };
+    if (cancelled()) return denied;
+    const policy = browserPolicy;
+    const automatic = policy.mode === 'always' && this.browserInteractive;
+    let reason = automatic ? 'Browser allowed in Settings' : 'Browser allowed for this session';
+    if (!automatic && this.browserGrant !== policy) {
+      const action = name.replace(/^mcp__playwright__(?:browser_)?/, '');
+      const onceOnly = policy.mode !== 'session';
+      this.browserAsking = this.askPermission('Browser', { action, params: input.tool_input || {}, onceOnly, preferSession: !onceOnly }, {
+        decisionReason: 'Claude can act as you on sites where you are signed in.', signal
+      });
+      try {
+        const r = await this.browserAsking;
+        if (cancelled() || r.behavior !== 'allow') return denied;
+        if (r.browserScope === 'session') {
+          if (onceOnly || policy !== browserPolicy) return denied;
+          this.browserGrant = policy;
+        } else reason = 'Browser allowed once';
+      } finally { this.browserAsking = null; }
+    }
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: reason } };
   }
   // The data behind /context and /usage for the launcher's dialogs; data null = not available
   // here (the launcher then sends the command as before). A running session answers itself. A
@@ -545,11 +599,24 @@ class Chat {
     }
     throw new Error('unknown stats: ' + kind);
   }
+  // Vault tools have their own owner prompt, separate from canUseTool. Stop before it opens.
+  scheduleGuard(input) {
+    const match = /^mcp__claude-box__(vault_request|vault_run)$/.exec(input?.tool_name);
+    if (!this.onScheduleBlock || !match) return {};
+    this.onScheduleBlock(match[1]);
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
+      permissionDecisionReason: 'Vault approval requires an interactive session. Stop and report the missing access.' } };
+  }
   askPermission(tool, input, o) {
     // the box's own artifact panel only shows a file Claude already wrote: no question for that
     if (tool === 'mcp__claude-box__show_artifact') return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if (this.onScheduleBlock) {
+      this.onScheduleBlock(tool);
+      return Promise.resolve({ behavior: 'deny', message: 'This scheduled run cannot wait for approval. Stop and report the missing access.' });
+    }
     return new Promise((resolve) => {
-      const id = 'p' + (++permSeq);
+      // Inbox cards may outlive this process. Never recycle a browser request ID after restart.
+      const id = tool === 'Browser' ? 'browser-' + crypto.randomUUID() : 'p' + (++permSeq);
       const p = { resolve, tool, input, reason: o && o.decisionReason, suggestions: (o && o.suggestions) || [] };
       this.perms.set(id, p);
       this.setState('requires_action');
@@ -566,7 +633,12 @@ class Chat {
   }
   answer(id, msg) {
     const p = this.perms.get(id); if (!p) return;
-    if (p.tool === 'AskUserQuestion' && msg.answers) {
+    if (p.tool === 'Browser') {
+      // Only an explicit scope can extend access. Inbox and older clients send just allow.
+      const scope = msg.browserScope ?? (msg.allow === true ? 'once' : null);
+      p.resolve(msg.allow !== false && (scope === 'once' || scope === 'session')
+        ? { behavior: 'allow', browserScope: scope } : { behavior: 'deny' });
+    } else if (p.tool === 'AskUserQuestion' && msg.answers) {
       p.resolve({ behavior: 'allow', updatedInput: Object.assign({}, p.input, { answers: msg.answers }) });
     } else if (msg.allow) {
       const r = { behavior: 'allow', updatedInput: p.input };
@@ -577,7 +649,7 @@ class Chat {
     }
     p.done();
   }
-  async send(text, files) {
+  async send(text, files, interactive = false) {
     const saved = files && files.length ? saveUploads(files) : [];
     if (!this.titled && !this.pendingTitle) {
       this.pendingTitle = (text.replace(/\s+/g, ' ').trim() || (saved[0] && saved[0].name) || '').slice(0, 80);
@@ -602,6 +674,10 @@ class Chat {
     if (!this.q) await this.start();
     clearTimeout(this.idleTimer);
     if (!this.releaseRoute && this.running) this.releaseRoute = models.holdRoute(this.running);
+    // Only direct launcher messages can opt a turn into Always allow. API, loop, schedule
+    // and review messages never acquire this right, even if they wake a previously open chat.
+    const busy = this.state === 'running' || this.state === 'requires_action';
+    this.browserInteractive = interactive && interactiveFolder(this.cwd) && (!busy || this.browserInteractive === true);
     this.input.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
   }
   async interrupt() { if (this.q) { try { await this.q.interrupt(); } catch (e) { log('interrupt', e.message); } } }
@@ -829,7 +905,7 @@ function consumeLine(l, acc) {
   if ((e.type !== 'user' && e.type !== 'assistant') || e.isSidechain) return;
   if (!e.uuid || !e.message) return;
   acc.win.push({ type: e.type, uuid: e.uuid, message: e.message, parent_tool_use_id: e.parent_tool_use_id || null, meta: !!e.isMeta,
-    from: (e.origin && e.origin.name) || undefined });
+    isCompactSummary: e.isCompactSummary || undefined, from: (e.origin && e.origin.name) || undefined });
 }
 // Start offset of the transcript line that ends right before byte offset `pos` (`pos` is itself a
 // line start). Probes backward in growing chunks, so a line of any length costs one small probe —
@@ -1116,7 +1192,7 @@ function onConnection(ws) {
           const files = Array.isArray(msg.files) ? msg.files.slice(0, MAX_FILES) : [];
           if ((msg.text && String(msg.text).trim()) || files.length) {
             setDraft(chat, '', { ws, key });
-            await chat.send(String(msg.text || ''), files);
+            await chat.send(String(msg.text || ''), files, true);
           }
           break;
         }
@@ -1374,6 +1450,8 @@ async function apiNew(o) {
   const prompt = String((o && o.prompt) || '').trim();
   if (!prompt) throw new Error('prompt is required');
   const chat = await chatFor({ cwd: o.cwd });
+  // Only an in-process schedule can supply a callback, never a JSON API client.
+  if (typeof o.onScheduleBlock === 'function') chat.onScheduleBlock = o.onScheduleBlock;
   if (o.mode) await chat.setMode(String(o.mode));
   // "provider/model" (web-models.js); one that is not connected leaves the default
   if (o.model) { try { await chat.setModel(String(o.model)); } catch (e) { log('apiNew model', e.message); } }
@@ -1539,5 +1617,5 @@ function forkFrom(chat, uuid) {
   return { cid: newId, name };
 }
 
-module.exports = { Chat, ctxView, usageView, launchDir, sessionTitles, tailPage, forkFrom, runInShell, agentUsage, agentFacts, handleUpgrade, decorate, dirs, stopByToken, info, rename, apiNew, apiStatus, apiSessions, apiSend, getSdk,
+module.exports = { Chat, getBrowserAccess, setBrowserAccess, ctxView, usageView, launchDir, sessionTitles, tailPage, forkFrom, runInShell, agentUsage, agentFacts, handleUpgrade, decorate, dirs, stopByToken, info, rename, apiNew, apiStatus, apiSessions, apiSend, getSdk,
   pendingPerms, answerPerm, sendTo, transcriptPath };

@@ -6,8 +6,8 @@
 //   /workspace/automations/<slug>/. Nothing piles up in one context: what a run must remember
 //   for the next one it keeps in that folder (STATE.md, its own files), as the run rules say.
 // - The run's last line says how it went: [quiet] (nothing for the owner) or [attention].
-//   Quiet runs stay out of the sidebar and the Inbox (decorate() marks them for both); the ones
-//   that found something, failed, or wait for a permission show up like any session.
+//   Runs live in Schedules, never in the sidebar. Findings can still reach the Inbox.
+//   A run that needs an interactive decision stops instead of occupying a slot indefinitely.
 // - One run of a schedule at a time, at most MAX_RUNNING runs of all schedules at once. A slot
 //   missed while the box was down runs once when it is back (a daily one only if < CATCHUP_H late).
 // - A schedule a session makes (cb-mcp schedule_create) starts switched off: the owner turns it on.
@@ -29,7 +29,7 @@ const KINDS = ['minutes', 'daily', 'weekdays'];
 function log(...a) { console.error('[schedules]', ...a); }
 const clip = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; };
 
-let deps = null;          // {apiNew, apiStatus, stop, fileUnder}
+let deps = null;          // {apiNew, apiStatus, stop}
 let now = () => Date.now();
 let state = { schedules: [], runs: {} };
 let timer = null, ticking = null;
@@ -187,6 +187,7 @@ function rules(s, dir) {
     `[claude-box schedule "${s.name}" (${whenText(s)}). This is one run; you do not see earlier runs.`,
     `Memory between runs lives in this folder (${dir}): read STATE.md first and keep it up to date at the end - ` +
       'what you already reported, what to watch next time - short, current facts, not a log.',
+    'This run is unattended. Do not ask questions or request interactive approval. If access is missing, stop and report what is needed with [attention]. Never include secrets.',
     'Publish nothing outside (no Slack messages, GitHub comments or reviews, Jira edits, pushes) unless the task below asks for it in so many words.',
     'Finish with ONE last line: "[quiet]" when nothing needs the owner, else "[attention] <one line: what needs them>". ' +
       'Above it, a short report with links.]',
@@ -211,7 +212,9 @@ async function start(s, why) {
   pushRun(s, run); save();
   try {
     const r = await deps.apiNew({ prompt: rules(s, dir) + '\n\n' + s.prompt, cwd: dir, mode: 'acceptEdits', model: s.model || '',
-      title: s.name + ' · ' + fmtHM(local(at).min) });
+      title: s.name + ' · ' + fmtHM(local(at).min),
+      // Record only the first tool name, never arguments, commands or values.
+      onScheduleBlock(tool) { if (!run.blocked && !run.end) run.blocked = clip(tool, 100); } });
     run.token = r.token; run.cid = r.cid;
   } catch (e) {
     run.state = 'failed'; run.summary = clip('Did not start: ' + (e.message || e), 300); run.end = now();
@@ -233,7 +236,15 @@ async function watch(s, run) {
   let st;
   try { st = await deps.apiStatus(run.token); } catch (e) { st = null; }
   const age = now() - run.at;
-  if (st && st.pending && st.pending.length) { run.state = 'waiting'; run.summary = 'Waits for your permission: ' + st.pending[0]; return true; }
+  // Also catch old sessions and tools that reached requires_action without a permission card.
+  const block = run.blocked || st?.pending?.[0] || (st?.state === 'requires_action' && 'interactive input');
+  if (block) {
+    if (st?.state !== 'idle') { try { await deps.stop(run.token); } catch (_) {} }
+    const summary = block === 'AskUserQuestion' ? 'Stopped: needs your answer. Open the conversation to continue.'
+      : 'Stopped: approval required for ' + clip(block, 100) + '. Open the conversation to continue.';
+    Object.assign(run, { state: 'failed', summary, end: now() });
+    return true;
+  }
   const busy = st && (st.state === 'running' || st.state === 'starting' || (st.live && st.state !== 'idle'));
   if (busy || (!st && age < 60000)) {
     if (age > MAX_RUN_MIN * 60000) {
@@ -248,7 +259,6 @@ async function watch(s, run) {
   if (!st.last && age < 60000) return false;          // not started answering yet
   Object.assign(run, verdict(st.last), { end: now() });
   if (typeof st.cost === 'number') run.cost = Math.round(st.cost * 10000) / 10000;
-  if (run.state !== 'quiet' && deps.fileUnder) { try { deps.fileUnder(run.token, s.name); } catch (_) {} }
   return true;
 }
 async function runNow(id) {
@@ -284,16 +294,17 @@ async function tick() {
   return ticking;
 }
 
-// Rows for the sidebar and the Inbox: a run is marked with its schedule; `schedQuiet` rows are
-// hidden from both (a quiet run, or one still going without asking for anything).
+// The sidebar filters all scheduled sessions; the Inbox can still surface findings.
 function decorate(rows) {
   const by = new Map();
   for (const s of state.schedules) for (const r of state.runs[s.id] || []) if (r.token) by.set(r.token, { s, r });
-  if (!by.size) return rows;
   return rows.map((row) => {
-    const x = by.get(row.token); if (!x) return row;
-    return Object.assign({}, row, { sched: x.s.id, schedName: x.s.name, schedState: x.r.state,
-      schedQuiet: x.r.state === 'quiet' || x.r.state === 'running' });
+    const x = by.get(row.token);
+    if (x) return { ...row, sched: x.s.id, schedName: x.s.name, schedState: x.r.state,
+      schedQuiet: x.r.state === 'quiet' || x.r.state === 'running' || !!x.r.blocked };
+    // New runs have a durable marker. Older ones may have aged out of the last 200 results.
+    const legacy = row.cwd && path.dirname(row.cwd) === ROOT && / · \d\d:\d\d$/.test(row.title);
+    return row.scheduled || legacy ? { ...row, sched: true, schedQuiet: true } : row;
   });
 }
 

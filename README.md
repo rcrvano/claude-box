@@ -89,9 +89,17 @@ with **Stop Claude**.
 session dialog, filled in with the message; the Slack thread goes into the message box) and **Quick
 session in claude-box** (a temp session that reads the thread at once). The box adds them through
 DevTools in an isolated world: Slack's own scripts cannot see or call them, and only a real click
-counts. It works only in the box browser, not in the Slack app or your own browser. In a chat session the first browser action asks
-once (**Allow for this session**), in any permission mode: what Claude does there, it does as you,
-in every site you signed in to. Chromium is reinstalled once a week on start (security updates; the
+counts. It works only in the box browser, not in the Slack app or your own browser.
+
+**Settings → Browser** controls access for web chats independently of the general permission mode.
+**Ask every time** covers one request at a time, including all steps of a script. **Ask once per session**
+(default) offers session access or **Allow once**. **Always allow** skips the browser prompt for interactive
+chats on this box, including future chats after a restart. Scheduled runs, automatic PR reviews and
+background messages do not get this automatic approval. Changing the mode clears previous session grants.
+Access is not limited to the displayed page: Claude can act as you on other sites where you’re signed in.
+Expand **View script** or **View details** to inspect a request before deciding.
+
+Chromium is reinstalled once a week on start (security updates; the
 logins stay), and `--tunnel` with `--browser` warns that the public address leads to that browser. The screen goes through
 `/browser/` behind the claude-box login (VNC on a private unix socket, no port). Chromium keeps its own
 sandbox: `docker-compose.browser.yml` runs the box with `seccomp-browser.json`, Docker's default profile
@@ -171,9 +179,11 @@ hand. Everything stays in `~/.claude/knowledge/` in the box's home. `WEB_KB=0` t
 weekdays, a digest every weekday at 9. A schedule is a name, what to do, when, and optionally a model. Every run
 is a new session in the schedule's folder `/workspace/automations/<name>/`, so no context piles up from run to
 run: what a run must remember for the next one it keeps in `STATE.md` there. A run ends with `[quiet]` (nothing
-for you) or `[attention] …`; quiet runs stay out of the sidebar and the Inbox, the others show up under a
-"Schedule: <name>" category and in the Inbox like any session. A schedule's page lists its runs with each run's
-request and answer; you can reply to a run or open the whole conversation. One run of a schedule at a time, at
+for you) or `[attention] …`. Scheduled sessions stay out of Active and the sidebar, even when opened.
+Findings can still appear in the Inbox. **Schedules → Results** lists the runs, their answers and any errors;
+you can reply to a run or open the whole conversation. Runs are unattended: if a tool needs interactive
+approval, a Vault grant or an answer from you, the run fails with a reason instead of waiting. No access
+is granted automatically. The next scheduled run can still start. One run of a schedule at a time, at
 most two at once, a run is stopped after 15 minutes, and a slot missed while the box was off runs once when it
 is back (a daily one only if less than 6 hours late). Times are the host's (`HOST_TZ`). A session can make one
 with the `schedule_create` tool ("check this every 15 minutes"), but it starts switched off until you turn it on.

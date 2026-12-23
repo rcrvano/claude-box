@@ -1340,6 +1340,23 @@
   .perm .q{margin:8px 0}.perm .q .qt{font-weight:600}.perm .opts{display:flex;flex-direction:column;gap:4px;margin-top:4px}
   .perm .opt{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
   .perm .opt small{display:block;color:var(--slate)}
+  .perm.browser-access{padding:16px;border-color:var(--line);border-radius:16px;background:var(--panel);color:var(--body);
+    box-shadow:0 2px 10px #1424530a;line-height:1.5;overflow-wrap:anywhere;max-height:62vh;max-height:62dvh;overflow:auto;overscroll-behavior:contain}
+  .browser-access .h{font-size:17px;line-height:1.3;letter-spacing:-.3px;color:var(--ink);margin-bottom:7px}
+  .browser-access code{font:12.5px var(--mono);background:var(--codebg);padding:1px 4px;border-radius:4px}
+  .browser-access .scope{margin:10px 0 12px;color:var(--needs);font-size:13px}
+  .browser-access .opt{padding:10px 12px;gap:10px;line-height:1.4;color:var(--ink);margin-bottom:8px}
+  .browser-access .opt:has(:checked){background:var(--tint-2);border-color:var(--iris)}
+  .browser-access .opt input{width:16px;height:16px;margin:2px 0 0;flex:none;accent-color:var(--iris)}
+  .browser-access .opt small{margin-top:2px;font-size:12.5px}
+  .browser-access .acts{align-items:center;margin-top:12px}
+  .browser-access details{margin-right:auto;min-width:0}
+  .browser-access details[open]{flex:1 0 100%}
+  .browser-access summary{cursor:pointer;font-size:13px;color:var(--slate);padding:7px 0;width:fit-content}
+  .browser-access pre{background:var(--codebg);padding:10px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .browser-access .buttons{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+  .browser-access .btn{min-height:38px}
+  @media(max-width:540px){.perm.browser-access{padding:12px}.browser-access .buttons{width:100%}.browser-access .btn{min-height:42px}.browser-access .btn:not(.ghost){flex:1}}
   .perm input[type=text]{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:14px var(--sans)}
   .btn{padding:7px 14px;background:var(--iris);border:0;border-radius:9px;color:#fff;font:600 13.5px var(--sans);cursor:pointer}
   .btn:hover{background:var(--iris-d)} .btn.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
@@ -2037,8 +2054,8 @@ function showFolder(rel){
 function statusClass(s){ if(!s.live) return 'stop'; if(s.state==='waiting') return 'wait';
   if(s.state==='working') return 'work'; return 'live'; }
 function dispName(s){ var t=(s.title||'').trim(); return t || s.name || s.token; }
-// a schedule's quiet run (or one still going) stays out of the list: it is on the Schedules page (web-auto.js)
-function visibleRows(rows){ return rows.filter(function(s){ return !/^\/tmp\/claude-scratch/.test(s.cwd||'') && !s.archived && !(s.schedQuiet && !PANES[s.token]); }); }
+// Scheduled runs belong in Results, even when the owner opens their full conversation.
+function visibleRows(rows){ return rows.filter(function(s){ return !/^\/tmp\/claude-scratch/.test(s.cwd||'') && !s.archived && !s.sched && !(s.schedQuiet && !PANES[s.token]); }); }
 // archived sessions (web-archive.js): their own group at the bottom, a click offers to restore
 var ARCH_ROWS=[], ARCH_BY={};
 function archRows(rows){ ARCH_ROWS=(rows||[]).filter(function(s){ return s.archived; }); ARCH_BY={}; ARCH_ROWS.forEach(function(s){ ARCH_BY[s.token]=s; }); }
@@ -2318,6 +2335,7 @@ function buildChat(p){
   var swy=null, swEnd=false, swComp=false;
   function atBottom(x){ return x.scrollHeight-x.scrollTop-x.clientHeight < 2; }
   c.addEventListener('touchstart', function(e){
+    if(e.target.closest && e.target.closest('.browser-access')){ swy=null; return; }
     swy=e.touches[0].clientY;
     swComp=!!(e.target.closest && e.target.closest('.composer'));
     swEnd=atBottom(p.log) && (e.target!==p.ta || atBottom(p.ta));
@@ -3164,6 +3182,7 @@ var SET_SECS=[
   {id:'models', label:'Models', ic:'<path d="M12 3l2.6 5.8 6.4.6-4.8 4.3 1.4 6.3L12 16.8 6.4 20l1.4-6.3L3 9.4l6.4-.6z"/>'},
   {id:'proxies', label:'Proxies', ic:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-6 5-6 13 0 18 6-5 6-13 0-18z"/>'},
   {id:'access', label:'Access', ic:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'},
+  {id:'browser', label:'Browser', ic:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h.1m3 0h.1"/>'},
   {id:'github', label:'GitHub', ic:'<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M18 11.2c0 3.5-4 3.3-10.2 5.3"/>'},
   {id:'jira', label:'Jira', ic:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/>'},
   {id:'traffic', label:'Model traffic', ic:'<path d="M3 12h4l3 8 4-16 3 8h4"/>'},
@@ -3198,9 +3217,39 @@ function showSetSec(id){
   var s=SET_SECS.filter(function(x){ return x.id===id; })[0];
   $('setttl').textContent=s.label;
   var body=$('setbody'); body.innerHTML=''; body.scrollTop=0;
-  ({general:setGeneral, models:setModels, proxies:setProxies, access:setAccess, github:setGitHub, jira:setJira, traffic:setTraffic, storage:setStorage})[id](body);
+  ({general:setGeneral, models:setModels, proxies:setProxies, access:setAccess, browser:setBrowserAccess, github:setGitHub, jira:setJira, traffic:setTraffic, storage:setStorage})[id](body);
 }
 function secHtml(title, sub, inner){ return '<section class="ssec"><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+(inner||'')+'</section>'; }
+function setBrowserAccess(body){
+  var choices=[['ask','Ask every time','Approve each request separately. A single script can contain several steps.'],
+    ['session','Ask once per session','Choose whether to allow one request or the rest of the current session.'],
+    ['always','Always allow','Skip browser prompts for interactive chats on this box, including future chats after a restart.']];
+  body.innerHTML=secHtml('Browser access','Claude can read pages, click and type as you on sites where you’re signed in.',
+    '<form id="browserform"><div class="sradio" role="radiogroup" aria-label="Browser access">'+choices.map(function(c){
+      return '<label><input type="radio" name="access" disabled value="'+c[0]+'"><b>'+c[1]+'</b><small>'+c[2]+'</small></label>';
+    }).join('')+'</div><p class="sdesc">Always allow does not apply to schedules, automatic PR reviews or background messages.</p>'+
+    '<div class="srt"><button class="btn" disabled type="submit">Save changes</button><span role="status" class="sdesc">Loading…</span></div></form>');
+  var form=$('browserform'), radios=form.querySelectorAll('input'), save=form.querySelector('button'), status=form.querySelector('[role=status]'), current;
+  function draw(mode){
+    radios.forEach(function(r){ r.disabled=false; r.checked=r.value===mode; r.parentNode.classList.toggle('on',r.checked); });
+    save.disabled=mode===current;
+  }
+  function request(mode){
+    save.disabled=true; radios.forEach(function(r){ r.disabled=true; });
+    if(mode) status.textContent='Saving…';
+    fetch('/browser/access',mode?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:mode})}:{cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw new Error(); return r.json(); }).then(function(data){
+        if(!choices.some(function(c){ return c[0]===data.mode; })) throw new Error();
+        current=data.mode; draw(current); status.textContent=mode?'Saved. Applies to new requests.':'';
+      }).catch(function(){
+        if(current) draw(current);
+        status.textContent=mode?'Could not save. Reopen Browser settings to check the current mode.':'Could not load browser settings.';
+      });
+  }
+  form.onchange=function(e){ draw(e.target.value); status.textContent=''; };
+  form.onsubmit=function(e){ e.preventDefault(); if(!save.disabled) request(form.querySelector('input:checked').value); };
+  request();
+}
 function setGeneral(body){
   body.innerHTML=secHtml('Permissions','For every chat; open chats switch right away.',
     '<div class="sradio">'+Object.keys(PMODES).map(function(k){
@@ -4215,7 +4264,7 @@ function updSkill(g){
 function renderSystem(p, m){
   var st=m.subtype;
   if(st==='local_command_output' && m.content){ p.inner.appendChild(el('div','msg asst', md(m.content))); return; }
-  if(st==='compact_boundary'){ p.inner.appendChild(el('div','note','— context compacted —')); return; }
+  if(st==='compact_boundary'){ p.inner.appendChild(el('div','note compact-boundary','— context compacted —')); return; }
   if(st==='task_started' && !(m.tool_use_id && p.r.tools[m.tool_use_id])){
     skillBlock(p, m.task_id, String(m.description||'task').split('\n')[0].slice(0,80)); return; }
   var agid=(m.tool_use_id && p.r.agents && p.r.agents[m.tool_use_id]) ? m.tool_use_id : (p.r.taskOf||{})[m.task_id];
@@ -4420,6 +4469,17 @@ function renderItem(p, m){
   var msg=m.message||{}, c=msg.content;
   if(m.type==='user'){
     var peer=typeof c==='string'?c:(((c||[]).filter(function(b){ return b.type==='text'; })[0])||{}).text||'';
+    // Compaction is delivered as a user turn both live and in saved transcripts.
+    if(m.isCompactSummary || /^\s*This session is being continued from a previous conversation that ran out of context\.\s+The summary below covers the earlier portion of the conversation\./.test(peer)){
+      var fold=el('details','skilldoc'), body=el('div','body');
+      fold.appendChild(el('summary','','Context summary'));
+      body.style.whiteSpace='pre-wrap'; body.style.overflowWrap='anywhere';
+      body.textContent=typeof c==='string'?c:(c||[]).filter(function(b){return b.type==='text';}).map(function(b){return b.text;}).join('');
+      fold.appendChild(body);
+      var prev=p.inner.lastElementChild;
+      if(prev && prev.classList.contains('compact-boundary')) prev.remove();
+      p.inner.appendChild(fold); return;
+    }
     if(AGENT_MSG.test(peer)){ agentMsg(p, peer, m.from); return; }
     if(m.meta){ note(p, '⏰ scheduled run'); return; }   // cron/scheduled turns collapse to one dim line
     if(typeof c==='string'){ userTextHtml(p,c); return; }
@@ -4817,6 +4877,43 @@ function renderStatus(p){
 }
 
 // ---------- permission / question cards ----------
+var browserCardSeq=0;
+function browserPermission(input){
+  var action=input.action, args=input.params || input, script=action==='run_code_unsafe'||action==='run_code';
+  var titles={navigate:'open a page', navigate_back:'go back to the previous page', click:'click an element',
+    snapshot:'read the page structure', take_screenshot:'take a screenshot', type:'type into a field',
+    fill_form:'fill in a form', press_key:'press a key', tabs:'manage browser tabs', close:'close a page',
+    evaluate:'run JavaScript on the page', file_upload:'upload files', hover:'hover over an element',
+    console_messages:'read console messages', network_requests:'inspect network requests', resize:'resize the browser'};
+  var what=script?'run a custom browser script':(Object.hasOwn(titles,action)?titles[action]:'use the browser');
+  var text='Claude wants to '+what, target=args.url || args.element || args.key;
+  if(script){
+    // Literal hints, never a promise about what arbitrary code will do or where it can run.
+    var code=String(args.code || ''), hints=[];
+    var url=code.match(/\.goto\s*\(\s*(['"])(https?:\/\/[^'"\s\\]+)\1/);
+    target=url && url[2];
+    if(/\.(click|dblclick)\s*\(/.test(code)) hints.push('clicks');
+    if(/\.(fill|type|insertText)\s*\(/.test(code)) hints.push('typing');
+    if(/\.screenshot\s*\(/.test(code)) hints.push('screenshots');
+    if(/\.setViewportSize\s*\(/.test(code)) hints.push('screen resizing');
+    if(hints.length) text+='. Detected: '+hints.join(', ');
+  }
+  var group='browser-scope-'+(++browserCardSeq);
+  var details=script && typeof args.code==='string' && Object.keys(args).length===1 ? args.code : JSON.stringify(input,null,2);
+  var once=input.onceOnly, prefer=!once && input.preferSession;
+  return '<div class="h">'+(once?'Allow this browser '+(script?'script':'request')+'?':'How long can Claude use your browser?')+'</div><div>'+text+'.'+
+    (target?' '+(script?'URL found in script':'Target')+': <code dir="auto">'+esc(target)+'</code>':'')+'</div>'+
+    '<div class="scope"><b>'+(once?'This allows actions on other sites,':'Both options allow actions on other sites,')+'</b> including sites where you’re signed in.</div>'+
+    (once?(script?'Allow once covers all steps in this script.':''):
+    '<div role="radiogroup" aria-label="Browser access duration">'+
+    '<label class="opt"><input type="radio" name="'+group+'" value="once"'+(prefer?'':' checked')+'><span><b>'+(script?'This script only':'This request only')+'</b>'+
+    '<small>'+(script?'Run all steps in this script. ':'')+'Ask again before the next browser request.</small></span></label>'+
+    '<label class="opt"><input type="radio" name="'+group+'" value="session"'+(prefer?' checked':'')+'><span><b>Until the session ends</b>'+
+    '<small>Allow further browser requests without asking again.</small></span></label></div>')+
+    '<div class="acts"><details><summary>'+(script?'View script':'View details')+'</summary><pre tabindex="0">'+esc(details)+'</pre></details>'+
+    '<div class="buttons"><button type="button" class="btn ghost" data-a="deny">Deny</button>'+
+    '<button type="button" class="btn" data-a="allow">'+(prefer?'Allow for this session':'Allow once')+'</button></div></div>';
+}
 function renderPerm(p, r){
   var box=el('div','perm'); box.dataset.id=r.id;
   if(r.tool==='AskUserQuestion' && r.input && r.input.questions){
@@ -4831,10 +4928,14 @@ function renderPerm(p, r){
     });
     h+='<div class="acts"><button class="btn" data-a="answer">Submit</button><button class="btn ghost" data-a="deny">Skip</button></div>';
     box.innerHTML=h;
+  } else if(r.tool==='Browser'){
+    box.className='perm browser-access';
+    box.innerHTML=browserPermission(r.input || {});
+    var session=box.querySelector('input[value="session"]'), allow=box.querySelector('[data-a="allow"]');
+    if(session) box.addEventListener('change', function(){ allow.textContent=session.checked?'Allow for this session':'Allow once'; });
   } else {
-    var br=r.tool==='Browser';    // web-chat.js browserGate: once per session
-    box.innerHTML='<div class="h">'+(br?'Allow Claude to use the browser in this session?':'Allow '+esc(r.tool)+'?')+'</div>'+(r.reason?'<div>'+esc(r.reason)+'</div>':'')+
-      '<div>'+toolBody(r.tool, r.input)+'</div><div class="acts"><button class="btn" data-a="allow">'+(br?'Allow for this session':'Allow')+'</button>'+
+    box.innerHTML='<div class="h">Allow '+esc(r.tool)+'?</div>'+(r.reason?'<div>'+esc(r.reason)+'</div>':'')+
+      '<div>'+toolBody(r.tool, r.input)+'</div><div class="acts"><button class="btn" data-a="allow">Allow</button>'+
       (r.suggestions?'<button class="btn ghost" data-a="always">Always allow</button>':'')+
       '<button class="btn ghost" data-a="deny">Deny</button></div>';
   }
@@ -4850,6 +4951,10 @@ function renderPerm(p, r){
         ans[q.question]=vals.join(', ');
       });
       msg.answers=ans; msg.allow=true;
+    } else if(r.tool==='Browser'){
+      // Never send allow:true here: older servers would turn a single approval into a session grant.
+      if(a==='allow') msg.browserScope=session && session.checked?'session':'once';
+      else msg.allow=false;
     } else { msg.allow=(a==='allow'||a==='always'); msg.always=(a==='always'); }
     wsSend(msg); box.remove();
   });
@@ -5738,7 +5843,11 @@ function iCard(i){
   if(i.summary) h+='<p>'+esc(i.summary)+'</p>';
   if(i.ask) h+='<div class="ask'+(i.perm?' mono':'')+'">'+(i.perm?'':'<b>Asks:</b> ')+esc(i.ask)+'</div>';
   h+='<div class="acts">';
-  if(i.perm) h+='<button class="btn" type="button" data-ia="allow">Allow once</button><button class="btn ghost" type="button" data-ia="deny">Deny</button>';
+  if(i.perm){
+    // Legacy servers treat Inbox approval as session-wide. Only scoped browser requests have this prefix.
+    if(i.perm.tool!=='Browser'||/^browser-/.test(i.perm.id)) h+='<button class="btn" type="button" data-ia="allow">Allow once</button>';
+    h+='<button class="btn ghost" type="button" data-ia="deny">Deny</button>';
+  }
   else if(i.action) h+='<button class="btn" type="button" data-ia="send" title="'+esc(i.action.text)+'">'+esc(i.action.label)+'</button>';
   if(!i.perm) h+='<button class="btn ghost" type="button" data-ia="reply">Reply…</button>';
   h+='<button class="lnk" type="button" data-ia="open">Open session</button><span class="sp"></span>'+
@@ -7716,6 +7825,7 @@ function tick(){
   fetch('sessions').then(function(r){ return r.ok?r.json():null; }).then(function(rows){
     if(!rows) return;
     ROWS=visibleRows(rows); archRows(rows); BYTOK={};
+    rows.forEach(function(s){ if(s.sched) BYTOK[s.token]=s; });
     ROWS.forEach(function(s){ BYTOK[s.token]=s; });
     renderList(); renderTop(); notifyTick(ROWS); if(rpOn()) rpRender();
   }).catch(function(){});
@@ -7736,7 +7846,9 @@ fetch('chat/info').then(function(r){ return r.ok?r.json():{}; }).catch(function(
   wsConnect();
   var s=new URLSearchParams(location.search).get('s');
   fetch('sessions').then(function(r){ return r.ok?r.json():[]; }).catch(function(){ return []; }).then(function(rows){
-    ROWS=visibleRows(rows||[]); archRows(rows); BYTOK={}; ROWS.forEach(function(x){ BYTOK[x.token]=x; });
+    ROWS=visibleRows(rows||[]); archRows(rows); BYTOK={};
+    (rows||[]).forEach(function(s){ if(s.sched) BYTOK[s.token]=s; });
+    ROWS.forEach(function(x){ BYTOK[x.token]=x; });
     renderList(true);
     if(taskFromUrl()) return;
     if(s) openSession(s); else { showBlank(); if(innerWidth<=760) $('app').classList.add('drawer'); }

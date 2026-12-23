@@ -1,7 +1,7 @@
 'use strict';
 // scripts/web-auto.js: schedules. A run is a new session started at its slot (never two of one
 // schedule at once, at most two overall); its verdict comes from the last line of the answer;
-// quiet runs are marked for the sidebar and the Inbox to leave out; sessions can only propose.
+// runs stay out of Active; sessions can only propose.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -84,7 +84,7 @@ test('a new schedule waits for its next slot, then a run starts as a new session
   assert.strictEqual(auto.list().schedules[0].running, true);
 });
 
-test('the verdict: [quiet] hides the run, [attention] shows it under the schedule\'s category', async () => {
+test('attention stays available in the Inbox without creating sidebar categories', async () => {
   const b = box();
   const s = auto.create({ name: 'Mon', prompt: 'p', kind: 'minutes', every: 15 }, { byOwner: true });
   b.t += min(15); await auto.tick();
@@ -104,12 +104,38 @@ test('the verdict: [quiet] hides the run, [attention] shows it under the schedul
   run = auto.runs(s.id).runs[0];
   assert.deepStrictEqual([run.state, run.summary], ['found', 'review request for #812']);
   assert.strictEqual(auto.decorate([{ token: tok2 }])[0].schedQuiet, false);
-  assert.deepStrictEqual(b.filed, [[tok2, 'Mon']]);
+  assert.deepStrictEqual(b.filed, [], 'attention is not a sidebar category');
   const v = auto.list().schedules[0];
   assert.deepStrictEqual([v.today.runs, v.today.found], [2, 1]);
 });
 
-test('no marker counts as found; a permission wait shows; a run past 15 minutes is stopped', async () => {
+test('blocked runs cannot be marked quiet, and both slots are freed for the next schedule', async () => {
+  const b = box();
+  for (const name of ['A', 'B', 'C']) auto.create({ name, prompt: 'p', kind: 'minutes', every: 15 }, { byOwner: true });
+  b.t += min(15); await auto.tick();
+  const [a, other] = b.started;
+  a.onScheduleBlock('vault_run');
+  done(b, a.token, '[quiet]');
+  b.status[other.token] = { state: 'requires_action', live: true };
+  await auto.tick();
+  assert.equal(b.started.length, 3);
+  const last = auto.list().schedules.find(s => s.name === 'A').last;
+  assert.equal(last.state, 'failed');
+  assert.match(last.summary, /vault_run/);
+  assert.ok(b.stopped.includes(other.token));
+});
+
+test('runs stay out of Active before token registration and after history is removed', async () => {
+  const b = box();
+  const s = auto.create({ name: 'Check', prompt: 'p', kind: 'daily', at: '11:00' }, { byOwner: true });
+  const row = { token: 'old', cwd: s.folder, title: 'Check · 10:00' };
+  assert.ok(auto.decorate([row])[0].sched);
+  auto.remove(s.id);
+  assert.ok(auto.decorate([row])[0].sched);
+  assert.ok(!auto.decorate([{ ...row, title: 'My own chat' }])[0].sched);
+});
+
+test('no marker counts as found; permission requests fail promptly; a long run is stopped', async () => {
   assert.deepStrictEqual(auto.verdict('Something odd happened'), { state: 'found', summary: 'Something odd happened' });
   assert.strictEqual(auto.verdict('ok\n[QUIET]').state, 'quiet');
   const b = box();
@@ -118,12 +144,15 @@ test('no marker counts as found; a permission wait shows; a run past 15 minutes 
   const tok = b.started[0].token;
   b.status[tok] = { state: 'requires_action', live: true, pending: ['Bash'] };
   await auto.tick();
-  assert.strictEqual(auto.runs(s.id).runs[0].state, 'waiting');
-  assert.strictEqual(auto.decorate([{ token: tok }])[0].schedQuiet, false, 'the owner must see it');
-  b.status[tok] = { state: 'running', live: true };
+  const blocked = auto.runs(s.id).runs[0];
+  assert.strictEqual(blocked.state, 'failed');
+  assert.match(blocked.summary, /approval.*Bash/i);
+  assert.deepStrictEqual(b.stopped, [tok]);
+  assert.strictEqual(auto.list().schedules[0].running, false);
+  const manual = (await auto.runNow(s.id)).run;
   b.t += min(16); await auto.tick();
-  const r = auto.runs(s.id).runs.find((x) => x.token === tok);
-  assert.deepStrictEqual([r.state, b.stopped], ['failed', [tok]]);
+  const r = auto.runs(s.id).runs.find((x) => x.token === manual.token);
+  assert.deepStrictEqual([r.state, b.stopped], ['failed', [tok, manual.token]]);
   assert.strictEqual(auto.runs(s.id).runs[0].state, 'running', 'the next slot starts a fresh run');
   assert.match(r.summary, /longer than 15 min/);
 });

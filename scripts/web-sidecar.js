@@ -142,14 +142,7 @@ let auto = null;      // schedules: prompts that run on their own, a new session
 try {
   auto = require(process.env.WEB_AUTO_MODULE || './web-auto.js');
   if (chat && chat.apiNew) {
-    auto.init({ apiNew: chat.apiNew, apiStatus: chat.apiStatus, stop: chat.stopByToken,
-      // a run that found something goes under the schedule's sidebar category (made if missing)
-      fileUnder: (token, name) => {
-        const c = readCats(), nm = ('Schedule: ' + name).slice(0, 80);
-        let cat = c.cats.find((x) => x.name === nm);
-        if (!cat) { cat = { id: 'c' + Date.now().toString(36), name: nm }; c.cats.push(cat); }
-        c.map[token] = cat.id; writeCats(cleanCats(c));
-      } });
+    auto.init({ apiNew: chat.apiNew, apiStatus: chat.apiStatus, stop: chat.stopByToken });
   }
 } catch (e) { console.error('schedules disabled:', e.message); auto = null; }
 let review = null;    // PR review: other people's PRs reviewed automatically, a new session per review (web-review.js)
@@ -306,6 +299,18 @@ const handler = (req, res) => {
       res.end(); return;
     }
     const path = req.url.split('?')[0];
+    if (path === '/browser/access') {
+      res.setHeader('cache-control', 'no-store');
+      if (!chat?.getBrowserAccess) return json(res, 503, { error: 'Browser settings unavailable.' });
+      if (req.method === 'GET') return json(res, 200, { mode: chat.getBrowserAccess() });
+      if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed.' });
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'JSON required.' });
+      readJson(req, 1024, (o) => {
+        try { chat.setBrowserAccess(o?.mode); json(res, 200, { mode: chat.getBrowserAccess() }); }
+        catch (e) { json(res, e.code ? 500 : 400, { error: 'Could not save browser access.' }); }
+      });
+      return;
+    }
     if (path === '/browser/status') { browser.status().then((st) => json(res, 200, st)); return; }
     if (path === '/browser/open' && req.method === 'POST') {             // a link from the context strip or the chat
       if (!browser.enabled()) { json(res, 404, { error: 'The browser is off' }); return; }

@@ -102,6 +102,8 @@ function upsert(f) {
       title: f.title || prev.title || '',
       mode: f.mode || prev.mode || '',
       model: f.model || prev.model || '',
+      // Run history is bounded; keep the origin even after the schedule is deleted.
+      ...((f.scheduled || prev.scheduled) ? { scheduled: true } : {}),
       lastActivity: Math.floor(Date.now() / 1000),
     };
     write(reg);
