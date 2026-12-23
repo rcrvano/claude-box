@@ -800,6 +800,11 @@ const handler = (req, res) => {
       return;
     }
     // other sessions, for an agent: all of them (running or not), and a message that wakes a stopped one
+    if (path === '/chat/api/compact' && req.method === 'POST') {   // cb-mcp session_compact (compress-save skill)
+      if (!chat) { json(res, 503, { ok: false, error: 'chat module not loaded' }); return; }
+      readJson(req, 16 << 10, (o) => chat.apiCompact(o).then((r) => json(res, 200, Object.assign({ ok: true }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) })));
+      return;
+    }
     if (path === '/chat/api/sessions' || path === '/chat/api/send') {
       if (!chat) { json(res, 503, { ok: false, error: 'chat module not loaded' }); return; }
       const ok = (p) => p.then((r) => json(res, 200, Object.assign({ ok: true }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));

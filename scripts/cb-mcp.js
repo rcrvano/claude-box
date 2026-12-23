@@ -21,6 +21,8 @@
 //   schedule_create {name, prompt, kind, every?, from?, to?, weekdays?, at?, model?}  a prompt that runs on
 //     its own (web-auto.js), a new session each run; made switched OFF: the owner turns it on in Schedules
 //   schedule_list {}                    the box's schedules: when they run, on or off, the last run
+//   session_compact {file}              compact THIS session once its turn ends, then have it re-read file
+//     (the context it saved there): /compact and the reload message are queued by web-chat.js
 // Snapshots: ~/.claude/web-artifacts/<16 hex of the path's sha1>/<epoch ms>-<6 hex>.<ext>
 const fs = require('fs');
 const path = require('path');
@@ -180,6 +182,17 @@ const TOOLS = [{
   description: 'The box\'s schedules (prompts that run on their own): name, when, on or off, the last run.',
   inputSchema: { type: 'object', properties: {} },
 }, {
+  name: 'session_compact',
+  description: 'Compact THIS session and reload its saved context: once your current turn ends, claude-box sends this ' +
+    'session /compact and then a message telling it to read the file in full and continue from its next step. Write the ' +
+    'file first (the compress-save skill says how) and end your turn right after calling this; do not start other work. ' +
+    'Web chat sessions only: in the console, ask the user to type /compact.',
+  inputSchema: {
+    type: 'object',
+    properties: { file: { type: 'string', description: 'Absolute path of the saved context (.md) to re-read after compacting.' } },
+    required: ['file'],
+  },
+}, {
   name: 'kb_read',
   description: 'Read the owner\'s knowledge base: one entry by id (e.g. "k12"), every entry of a topic (tasks, ' +
     'environments, deploy, operations, testing, projects, writing, replies, conflicts, workflow), or with no arguments ' +
@@ -334,6 +347,15 @@ function handle(msg) {
     if (name === 'kb_search' || name === 'kb_read') {
       try { reply(id, { content: [{ type: 'text', text: kbCall(name, params.arguments) }] }); }
       catch (e) { reply(id, { content: [{ type: 'text', text: 'Knowledge base: ' + e.message }], isError: true }); }
+      return;
+    }
+    if (name === 'session_compact') {
+      const f = String((params.arguments && params.arguments.file) || '');
+      api('POST', '/chat/api/compact', { session: process.env.CB_SESSION || '', file: f }).then((o) => {
+        if (!o.ok) throw new Error(o.error || 'failed');
+        reply(id, { content: [{ type: 'text', text: 'Queued: when this turn ends, the session is compacted and then told to read ' + o.file +
+          '. End your turn now with a short note to the user (where the file is); do not start other work.' }] });
+      }).catch((e) => reply(id, { content: [{ type: 'text', text: 'claude-box: ' + e.message }], isError: true }));
       return;
     }
     if (name === 'schedule_create' || name === 'schedule_list') {
