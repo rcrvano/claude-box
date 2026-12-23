@@ -20,6 +20,7 @@ RUN apt-get update \
  && apt-get update && apt-get install -y --no-install-recommends gh \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g @anthropic-ai/claude-code \
+ && npm install -g @bman654/clodex@2.25.3 \
  && mkdir -p /home/node/.claude /workspace \
  && chown -R node:node /home/node /workspace
 
@@ -80,7 +81,7 @@ ARG WS_VERSION=8.18.0
 RUN mkdir -p /opt/claude-web-chat && cd /opt/claude-web-chat \
  && echo '{"name":"claude-web-chat","private":true}' > package.json \
  && npm install --omit=dev --no-audit --no-fund \
-      "@anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION}" "ws@${WS_VERSION}" \
+      "@anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION}" "ws@${WS_VERSION}" "socks@2.8.7" \
  && npm cache clean --force
 
 # The built-in browser for the Browser tab — only when built by `./claude-box --browser` (BROWSER=1):
@@ -141,7 +142,7 @@ RUN ln -sf /usr/local/lib/claude-web/web-serve.js /usr/local/bin/claude-web-serv
  && ln -sf /usr/local/lib/claude-web/web-registry.js /usr/local/bin/claude-web-registry \
  && ln -sf /usr/local/lib/claude-web/cb-session.js /usr/local/bin/cb-session \
  && ln -sf /usr/local/lib/claude-web/cb-ios.js /usr/local/bin/ios \
- && chmod +x /usr/local/lib/claude-web/web-serve.js /usr/local/lib/claude-web/web-registry.js /usr/local/lib/claude-web/cb-session.js /usr/local/lib/claude-web/cb-ios.js
+ && chmod +x /usr/local/lib/claude-web/web-serve.js /usr/local/lib/claude-web/web-registry.js /usr/local/lib/claude-web/cb-session.js /usr/local/lib/claude-web/cb-ios.js /usr/local/lib/claude-web/clodex-credential-helper.js
 
 # The two shell pieces: the ttyd landing picker (tmux) and the Claude hook (bell + tab title +
 # registry), plus the tmux config (set-titles -> tab title)

@@ -26,6 +26,7 @@ const SAFE_ENV = /^\.env\.(example|sample|template|dist|defaults?|schema)$|\.env
 function secretName(p) {
   const b = path.basename(String(p || ''));
   if (!b || SAFE_ENV.test(b)) return false;
+  if (/^web-(?:(?:providers|proxies)\.json|provider\.env)(?:\..*\.tmp)?$/.test(b) || /(^|\/)\.clodex-cred-store(\/|$)/.test(String(p))) return true;
   if (b === '.env' || /^\.env\.[\w.-]+$/.test(b) || /\.env$/i.test(b)) return true;
   if (/\.(pem|key|p12|pfx|jks|keystore|ppk)$/i.test(b) && !/\.pub$/i.test(b)) return true;
   if (/^id_(rsa|ed25519|ecdsa|dsa)$/.test(b)) return true;

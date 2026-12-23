@@ -287,8 +287,13 @@ async function run() {
   setupTls();
   const tunnel = startTunnel();
 
+  // Do not restore consoles with stale local ports, but leave Settings available for repair.
+  let routesReady = false;
+  try { routesReady = await sidecar.prepareModels(); }
+  catch (_) { routesReady = false; }
+  if (!routesReady) warn('Model routes unavailable. Check Settings > Proxies before restoring consoles.');
   const registry = require('./web-registry.js');
-  if (RESTORE) { try { registry.restore((s) => log(s)); } catch (e) { warn('restore failed:', e.message); } }
+  if (RESTORE && routesReady) { try { registry.restore((s) => log(s)); } catch (e) { warn('restore failed:', e.message); } }
 
   // ttyd: loopback only, under /term. With network_mode: host its port is on the HOST's loopback,
   // where any web page could open a WebSocket to it — so it ALWAYS has its own random login,
@@ -306,14 +311,15 @@ async function run() {
   sidecar.start({ ttydAuth, apiToken });
 
   // keep the list of running sessions fresh on disk: covers a hard kill where no handler runs
-  const snap = RESTORE ? setInterval(() => { try { registry.snapshot(); } catch (_) {} }, 15000) : null;
+  const snap = RESTORE && routesReady ? setInterval(() => { try { registry.snapshot(); } catch (_) {} }, 15000) : null;
 
   let down = false;
   function shutdown(code) {
     if (down) return; down = true;
     if (snap) clearInterval(snap);
+    sidecar.stopModels();
     // final snapshot BEFORE killing tmux — otherwise it would record "nothing is running"
-    if (RESTORE) { try { registry.snapshot(); } catch (_) {} }
+    if (snap) { try { registry.snapshot(); } catch (_) {} }
     try { execFileSync('tmux', ['kill-server'], { stdio: 'ignore' }); } catch (_) {}   // SIGHUP -> Claude flushes state
     try { require('./web-browser.js').stop(); } catch (_) {}                         // Chromium writes its cookies on SIGTERM
     setTimeout(() => {

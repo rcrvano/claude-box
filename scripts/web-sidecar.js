@@ -112,6 +112,9 @@ let wire = null;      // records what the background agents send to the model an
 try { wire = require(process.env.WEB_WIRE_MODULE || './web-wire.js'); } catch (e) { console.error('wire log disabled:', e.message); }
 let models = null;              // model providers (web-models.js)
 try { models = require(process.env.WEB_MODELS_MODULE || './web-models.js'); } catch (e) { console.error('models disabled:', e.message); }
+const proxies = require('./web-proxies');
+let clodex = null;              // the ChatGPT-plan provider: sign-in + local gateway (web-clodex.js)
+try { clodex = require('./web-clodex.js'); } catch (e) { console.error('clodex disabled:', e.message); }
 // the model + env for background runs (Today agent, Inbox triage, session brief): the box's
 // DEFAULT model from /models (e.g. the owner's glm/GLM-5.3-Flash), not the Claude account —
 // which can be blocked by a verification portal while the provider models keep working.
@@ -122,7 +125,7 @@ const bgModel = () => {
   if (!sel) return null;
   const base = Object.assign({}, process.env, { CLAUDE_WEB_CHAT: '1' });
   delete base.WEB_TERMINAL_PASSWORD; delete base.NGROK_AUTHTOKEN;
-  return { model: sel.model, env: models.envFor(sel, base) };
+  return { model: sel.model, env: models.backgroundEnv(sel, base) };
 };
 let panel = null;     // the right-hand "Today" panel (GitHub + an MCP snapshot collected by a cheap agent)
 try { panel = require(process.env.WEB_PANEL_MODULE || './web-panel.js'); if (chat && chat.getSdk) panel.init({ getSdk: chat.getSdk, wire, bgModel }); }
@@ -404,18 +407,49 @@ const handler = (req, res) => {
     const writeJ = (f, o) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(o, null, 2)); fs.renameSync(t, f); };
     // model providers (web-models.js): several can be connected; each chat picks its own model
     const claudeAuth = () => !!process.env.CLAUDE_CODE_OAUTH_TOKEN || fs.existsSync(require('path').join(homeDir, '.claude', '.credentials.json'));
-    if (path === '/models') {
-      if (!models) { json(res, 503, { error: 'models module not loaded' }); return; }
-      if (req.method !== 'POST') { json(res, 200, models.list(claudeAuth())); return; }
-      readJson(req, 8192, (o) => {
+    if (path === '/proxies' || path === '/models') {
+      res.setHeader('cache-control', 'no-store');
+      if (!models || !clodex) { json(res, 503, { error: 'Model services unavailable.' }); return; }
+      const settings = (showLink = false) => ({ ...models.list(claudeAuth()), clodex: clodex.status(showLink), proxies: proxies.list() });
+      if (req.method === 'GET') {
+        try { json(res, 200, path === '/proxies' ? proxies.list() : settings()); }
+        catch (_) { json(res, 503, { error: 'Cannot read model routes. Check the private proxy store.' }); }
+        return;
+      }
+      if (req.method !== 'POST' || !/^application\/json\b/i.test(req.headers['content-type'] || '')) {
+        json(res, 400, { error: 'Expected JSON.' }); return;
+      }
+      readJson(req, 65536, async o => {
         try {
-          o = o || {};
-          if (o.act === 'key') models.setKey(String(o.provider || ''), o.key, { base: o.base, model: o.model });
-          else if (o.act === 'remove') models.removeKey(String(o.provider || ''));
-          else if (o.act === 'default') models.setDefault(String(o.ref || ''));
-          else throw new Error('bad act');
-          json(res, 200, Object.assign({ ok: true }, models.list(claudeAuth())));
-        } catch (e) { json(res, 400, { error: String(e.message || e) }); }
+          if (!o) throw new Error('Invalid settings.');
+          if (path === '/proxies') {
+            if (o.act === 'check') await proxies.check(o.id);
+            else {
+              if (o.act === 'save') proxies.save(o.profile || {});
+              else if (o.act === 'remove') proxies.remove(o.id);
+              else if (o.act === 'assign') models.assignRoute(String(o.ref || ''), String(o.route || ''));
+              else throw new Error('Unknown proxy action.');
+              await clodex.reconfigure();
+            }
+            json(res, 200, proxies.list()); return;
+          }
+          const provider = String(o.provider || '');
+          switch (o.act) {
+            case 'clodex-status': break;
+            case 'clodex-connect': await clodex.connect(); break;
+            case 'clodex-paste': await clodex.paste(o.url); break;
+            case 'clodex-cancel': await clodex.cancel(); break;
+            case 'clodex-refresh': await clodex.refreshModels(); break;
+            case 'key': models.setKey(provider, o.key, { base: o.base, model: o.model }); break;
+            case 'remove':
+              if (provider === 'clodex') await clodex.disconnect();
+              else models.removeKey(provider);
+              break;
+            case 'default': models.setDefault(String(o.ref || '')); break;
+            default: throw new Error('Unknown model action.');
+          }
+          json(res, 200, { ok: true, ...settings(o.act === 'clodex-connect' || o.act === 'clodex-status') });
+        } catch (e) { json(res, 400, { error: e.code ? 'Could not update model settings.' : e.message }); }
       });
       return;
     }
@@ -520,7 +554,7 @@ const handler = (req, res) => {
           let child;
           try {
             child = spawn('claude', ['auth', 'login', '--claudeai'], { stdio: ['pipe', 'pipe', 'pipe'],
-              env: Object.assign({}, process.env, { BROWSER: 'true', NO_COLOR: '1' }) });
+              env: proxies.envFor(proxies.routeFor('claude'), { ...process.env, BROWSER: 'true', NO_COLOR: '1' }) });
           } catch (e) { json(res, 500, { error: 'claude could not start: ' + e.message }); return; }
           const L = claudeLogin = { child, url: '', buf: '', exit: null };
           const collect = (d) => {
@@ -1043,6 +1077,7 @@ function start(opts) {
   if (opts.apiToken) auth = webGuard.makeAuth({ user: USER, password: PW, store: authStore, cookie: COOKIE, apiToken: opts.apiToken });
   const tls = loadTls();
   if (tasks && tasks.startSync && !opts.noRepoSync) tasks.startSync();     // keep /workspace/repos fresh
+  if (clodex) clodex.startTimers();       // keep the ChatGPT-plan gateway up for chats on it
   // the built-in browser is up from the start, so Claude's playwright tools find it before anyone opens the tab
   if (browser.enabled()) browser.ensure().then(() => console.error('browser: up'), (e) => console.error('browser:', e.message));
   const servers = [];
@@ -1070,7 +1105,8 @@ function start(opts) {
   return servers;
 }
 
-module.exports = { start, handler, onUpgrade };
+module.exports = { start, handler, onUpgrade,
+  prepareModels: () => clodex.prepare(), stopModels: () => clodex?.stop() };
 // Event-loop lag probe: when the loop stalls (a sync scan, GC, a wedged child), every endpoint
 // freezes for that long — the "sessions slow for a few seconds" symptom. This makes such stalls
 // visible in docker logs with their exact duration instead of being invisible from outside.

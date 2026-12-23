@@ -250,7 +250,7 @@ To call `claude-box` from anywhere, add it to PATH (`./claude-box --install` sho
 
 ## What's already set up inside
 
-- **Claude authentication** — **Sign in with Claude** in the setup wizard or Settings (credentials stay in `./home/.claude`), or `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (obtained via `claude setup-token`; used first when set), or a GLM / Anthropic-compatible provider (see [Several model providers](#several-model-providers-claude-glm-abliteration)).
+- **Claude authentication** — **Sign in with Claude** in the setup wizard or Settings (credentials stay in `./home/.claude`), or `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (obtained via `claude setup-token`; used first when set), or another provider (see [Model providers and proxy profiles](#model-providers-and-proxy-profiles)).
 - **Settings** — the host's `settings.json` is copied (auto mode, theme, etc.).
 - **superpowers plugin** — lives in `home/.claude/plugins/`, active right away.
 - **MCP servers** — user-scope, seeded from `claude-defaults/mcp.json` into `~/.claude.json` at startup: `atlassian`, `github`, `sentry`, `context7`, `kubernetes`, `figma`, `playwright`, `grafana`. Remote ones (`atlassian`/`sentry`/`figma`) are authorized once via `/mcp`; `github` takes `GH_TOKEN`, `context7` takes `CONTEXT7_API_KEY`, `grafana` takes `GRAFANA_URL`+`GRAFANA_SERVICE_ACCOUNT_TOKEN` from `.env`. A server `url` in `mcp.json` may use `${VAR}` / `${VAR:-default}` from `.env` (filled in at startup).
@@ -307,22 +307,68 @@ tailnet IP. Force a mode explicitly with `WEB_BIND=ports` or `WEB_BIND=host` in 
 
 ---
 
-## Several model providers: Claude, GLM, Abliteration
+## Model providers and proxy profiles
 
 claude-box can keep several Anthropic-compatible providers connected at once and let every chat pick
 its own model. **Settings → Models**:
 
 - **Claude** — **Sign in with Claude** (`claude auth login` in the box) or `CLAUDE_CODE_OAUTH_TOKEN` in `.env`;
-- **GLM via z.ai**, **Abliteration** — paste the API key;
+- **OpenAI · ChatGPT plan** — connect a ChatGPT subscription through [Clodex](https://github.com/bman654/clodex), without an OpenAI API key;
+- **GLM via z.ai**, **DeepSeek**, **Abliteration** — paste the API key;
 - **Custom endpoint** — any Anthropic-compatible base URL, model name and key;
 - **Default for new sessions** — also used by console (tmux) sessions.
 
-Keys stay inside the box in `home/.claude/web-providers.json` (mode 600); the UI only shows their
-last four characters. In a chat, the model button next to the status (e.g. `Opus 5.5 ▾`) switches the
-model: within Claude it changes right away; another provider restarts the session's process with that
-provider's key and resumes the same conversation (not while an answer is running). Other providers do
-not support everything Claude does, so a long Claude conversation may not carry over cleanly.
-Inbox, Today and the Jira search always run on Claude.
+The model button next to the chat status switches models. Changing provider or proxy requires
+restarting the chat process and resuming the same conversation. Wait for the answer to finish
+before switching. Other providers do not support everything Claude does, so a long conversation
+may not carry over cleanly. Settings saves API keys in `~/.claude/web-providers.json` (mode 600)
+and displays only their last four characters.
+
+### Connect ChatGPT
+
+1. If the box needs a proxy, configure it below and select it under **OpenAI · ChatGPT plan →
+   Provider proxy** before signing in. This route is used for the box's sign-in requests and
+   catalog refreshes, not for the browser on your laptop.
+2. Choose **Connect ChatGPT** and open the approval link in your browser. If the browser lands on
+   an unreachable loopback page, copy the **entire address** from its address bar into the same
+   Settings card and choose **Complete sign-in**. Never send that address in chat. After a new
+   sign-in attempt, only the latest redirect works.
+3. Pick a model from your account's catalog. Use **Refresh models** to update the list.
+
+Claude Code still runs the session, tools and MCP connections. Clodex runs inside the same box,
+sharing one local gateway per route. This is not a general-purpose OpenAI API. The credential
+helper stores the sign-in in `~/.clodex-cred-store/` in the persistent home (directory mode 700,
+files 600). **Disconnect** removes the local sign-in.
+
+### Route models through proxies
+
+In **Settings → Proxies**, add a named HTTP, HTTPS or SOCKS5 profile with a host, port, optional
+location and credentials. For a private HTTPS proxy, use the hostname on its certificate and upload
+one trusted **public PEM certificate**, never a private key. HTTP and SOCKS5 do not encrypt proxy
+credentials on the connection to the proxy. **Test connection** makes an HTTPS request through the
+profile to `api.ipify.org` and displays the exit IP and elapsed time. This checks the route, not
+whether your model provider accepts it.
+
+In **Settings → Models**, choose a **Provider proxy**:
+
+- **Box default** keeps the box's proxy environment.
+- **Direct (no proxy)** clears the inherited proxy variables.
+- A **named profile** uses that proxy without retrying directly if it fails.
+
+Expand **Model overrides** to choose **Inherit from provider**, **Direct** or a named profile for
+an individual model. Changes apply to the next idle chat turn and new console sessions. Remove all
+assignments before deleting a profile. Model traffic recording skips sessions that use an outbound
+proxy or a custom provider endpoint. These settings do not configure the box browser or GitHub.
+
+The box stores profiles in `~/.claude/web-proxies.json` (mode 600). Settings never returns saved
+passwords or certificate contents. Leave the password blank to keep it when renaming a profile.
+These files and the Clodex credential store use filesystem permissions, not Vault encryption.
+
+**Upgrading from the temporary ChatGPT relay?** Edit the imported profile marked **Replace relay**
+in **Proxies**. Enter the actual upstream details and trusted certificate, save and test the route,
+then refresh models. The box keeps the existing catalog and does not read old tunnel scripts.
+
+### Existing provider settings
 
 The older way still works: a provider block in `.env` applies to the whole box and shows up in
 Settings as connected "from .env":

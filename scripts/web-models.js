@@ -14,6 +14,7 @@
 // (ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN) is shown as connected too.
 const fs = require('fs');
 const path = require('path');
+const proxies = require('./web-proxies');
 
 const HOME = process.env.HOME || '/home/node';
 const DIR = process.env.WEB_MODELS_DIR || path.join(HOME, '.claude');
@@ -39,6 +40,9 @@ const PROVIDERS = {
     extraEnv: { CLAUDE_CODE_EFFORT_LEVEL: 'max', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '786432' },
   },
   abliteration: { label: 'Abliteration', base: 'https://api.abliteration.ai', models: [{ id: 'abliterated-model', label: 'Abliteration' }] },
+  // clodex (@bman654/clodex) bridges the owner's ChatGPT subscription into Claude Code: the local
+  // gateway is run and signed in by web-clodex.js, which also fills the model list in
+  clodex: { label: 'OpenAI · ChatGPT plan', models: [] },
   custom: { label: 'Custom endpoint', models: [] },
 };
 // env keys a provider sets on top of the standard ANTHROPIC_* set; switching providers must not
@@ -64,6 +68,14 @@ function detect(base) {
 }
 const store = () => { const o = readJ(FILE, {}) || {}; o.providers = o.providers || {}; return o; };
 function save(o) { writeJ(FILE, o, 0o600); writeConsoleEnv(o); }
+function migrateProxy() {
+  const o = store(), p = o.providers.clodex;
+  if (!p || !p.proxy) return;
+  proxies.migrate(p.proxy);
+  delete p.proxy;
+  if (!p.key && !p.models?.length) delete o.providers.clodex;
+  writeJ(FILE, o, 0o600);
+}
 
 // one-time move of the single provider kept in settings.json env (older installs)
 function migrate() {
@@ -93,6 +105,7 @@ function conf(id) {
   return null;
 }
 function modelsOf(id) {
+  if (id === 'clodex') { const c = conf(id); return (c && c.models) || []; }
   if (id !== 'custom') return PROVIDERS[id].models;
   const c = conf('custom');
   return c && c.model ? [{ id: c.model, label: c.model }] : [];
@@ -111,38 +124,79 @@ function resolve(ref) {
     const m = /^([a-z]+)\/(.+)$/.exec(String(r || ''));
     if (!m || !PROVIDERS[m[1]] || !connected(m[1])) return null;
     if (!modelsOf(m[1]).some((x) => x.id === m[2])) return null;
-    return { ref: m[1] + '/' + m[2], provider: m[1], model: m[2] };
+    const route = proxies.routeFor(r);
+    // A listener may have been retired and reopened even if the saved route did not change.
+    const binding = m[1] === 'clodex' ? require('./web-clodex').binding(route) : proxies.binding(route);
+    return { ref: m[1] + '/' + m[2], provider: m[1], model: m[2], route, routeVersion: proxies.version(route), binding };
   };
   return pick(ref) || pick(defaultRef()) || pick(DEFAULT_REF);
 }
 // the env a claude process runs with for that model
 function envFor(sel, base) {
-  const e = Object.assign({}, base);
+  const route = sel?.route || 'box';
+  const e = proxies.envFor(sel?.provider === 'clodex' ? 'direct' : route, base);
   PROVIDER_ENV.concat(EXTRA_ENV_KEYS).forEach((k) => delete e[k]);
   if (!sel || sel.provider === 'claude') return e;
   const c = conf(sel.provider) || {};
-  e.ANTHROPIC_BASE_URL = sel.provider === 'custom' ? c.base : (c.from === 'env' && c.base) || PROVIDERS[sel.provider].base;
+  e.ANTHROPIC_BASE_URL = sel.provider === 'clodex' ? require('./web-clodex').endpoint(route)
+    : sel.provider === 'custom' ? c.base : (c.from === 'env' && c.base) || PROVIDERS[sel.provider].base;
   e.ANTHROPIC_AUTH_TOKEN = c.key;
   ['OPUS', 'SONNET', 'HAIKU'].forEach((t) => { e[`ANTHROPIC_DEFAULT_${t}_MODEL`] = sel.model; });
   Object.assign(e, PROVIDERS[sel.provider].extraEnv || {});
+  if (sel.provider === 'clodex') {
+    // the chat talks to the loopback gateway — a global HTTPS_PROXY (if the box has one) must
+    // not intercept it; the OpenAI hop itself happens inside the gateway, which carries the
+    // provider proxy on its own (web-clodex.js)
+    const noProxy = new Set(String(e.NO_PROXY || e.no_proxy || '').split(',').map((s) => s.trim()).filter(Boolean));
+    ['127.0.0.1', 'localhost'].forEach((h) => noProxy.add(h));
+    const np = [...noProxy].join(',');
+    e.NO_PROXY = np; e.no_proxy = np;
+  }
   delete e.CLAUDE_CODE_OAUTH_TOKEN;            // the provider's key, not the Claude subscription
   return e;
 }
 
+// Background clients overlay this object on process.env. Preserve deletions through that merge.
+function backgroundEnv(sel, base) {
+  const env = envFor(sel, base);
+  for (const key of Object.keys(base)) if (!Object.hasOwn(env, key)) env[key] = undefined;
+  return env;
+}
+
 // console sessions: the default provider as exports (nothing written until a default is picked)
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-function writeConsoleEnv(o) {
-  if (!o.default) return;
-  const sel = resolve(o.default);
-  const lines = ['# written by claude-box (Settings > Models): the default model for console sessions'];
-  const envKeys = PROVIDER_ENV.concat(EXTRA_ENV_KEYS);
-  lines.push('unset ' + envKeys.join(' '));
-  if (sel && sel.provider !== 'claude') {
+function writeConsoleEnv(o = store()) {
+  const sel = resolve(o.default || defaultRef());
+  const routed = sel.route !== 'box' || sel.provider === 'clodex';
+  if (!o.default && !routed && !fs.existsSync(ENV_FILE)) return true;
+  const keys = PROVIDER_ENV.concat(EXTRA_ENV_KEYS);
+  if (routed) keys.push('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy');
+  let lines = ['# Generated by Settings > Models', 'unset ' + keys.join(' ')];
+  try {
     const e = envFor(sel, {});
-    envKeys.forEach((k) => { if (e[k]) lines.push(`export ${k}=${shq(e[k])}`); });
-    lines.push('unset CLAUDE_CODE_OAUTH_TOKEN');
-  } else if (sel) lines.push(`export ANTHROPIC_MODEL=${shq(sel.model)}`);
-  try { fs.writeFileSync(ENV_FILE, lines.join('\n') + '\n', { mode: 0o600 }); } catch (_) {}
+    const bindings = new Set([sel.binding, proxies.binding(sel.route)]);
+    for (const binding of bindings) if (binding) {
+      fs.mkdirSync(proxies.consoleDir, { recursive: true, mode: 0o700 });
+      lines.push(`: > ${shq(path.join(proxies.consoleDir, String(binding)))}.$$ || exit 1`);
+    }
+    if (sel.provider !== 'claude') lines.push('unset CLAUDE_CODE_OAUTH_TOKEN');
+    e.ANTHROPIC_MODEL = sel.model;
+    for (const k of keys) if (e[k]) lines.push(`export ${k}=${shq(e[k])}`);
+  } catch (_) {
+    blockConsole();
+    return false;
+  }
+  writeConsoleLines(lines);
+  return true;
+}
+function blockConsole() {
+  writeConsoleLines(["printf '%s\\n' 'Model route unavailable. Check Settings > Proxies.' >&2", 'exit 1']);
+}
+function writeConsoleLines(lines) {
+  fs.mkdirSync(DIR, { recursive: true });
+  const tmp = `${ENV_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, lines.join('\n') + '\n', { mode: 0o600 });
+  fs.renameSync(tmp, ENV_FILE);
 }
 
 // what Settings and the chat model picker show; keys never leave the box, only their last 4
@@ -154,15 +208,16 @@ function list(claudeAuth) {
       const c = id === 'claude' ? null : conf(id);
       return {
         id, label: PROVIDERS[id].label, connected: connected(id, claudeAuth),
-        from: c ? c.from : '', keyHint: c && c.key ? String(c.key).slice(-4) : '',
-        base: id === 'custom' && c ? c.base : '', models: modelsOf(id),
+        from: c ? c.from : '', keyHint: id !== 'clodex' && c && c.key ? String(c.key).slice(-4) : '',
+        base: id === 'custom' && c ? c.base : '',
+        models: modelsOf(id),
       };
     }),
   };
 }
 
 function setKey(id, key, opts) {
-  if (!PROVIDERS[id] || id === 'claude') throw new Error('unknown provider');
+  if (!Object.hasOwn(PROVIDERS, id) || id === 'claude' || id === 'clodex') throw new Error('unknown provider');
   key = String(key || '').trim();
   if (!key || /\s/.test(key) || key.length > 4096) throw new Error('Paste the API key.');
   const o = store(), p = { key };
@@ -187,6 +242,29 @@ function setDefault(ref) {
   const o = store(); o.default = ref; save(o);
 }
 
+// web-clodex.js: the ChatGPT catalog for the picker, written after the sign-in or a refresh
+function setClodexModels(models) {
+  const o = store(), p = o.providers.clodex || {};
+  p.key = p.key || 'clodex-local';       // the gateway takes any local key; this is a placeholder
+  p.models = Array.isArray(models) ? models : [];
+  o.providers.clodex = p;
+  save(o);
+}
+function clodexConnected() { return !!conf('clodex'); }
+function assignRoute(ref, route) {
+  const id = ref.split('/')[0];
+  if (!Object.hasOwn(PROVIDERS, id) || (ref !== id && !modelsOf(id).some(m => id + '/' + m.id === ref) &&
+      !(route === 'inherit' && Object.hasOwn(proxies.list().routes, ref)))) throw new Error('Unknown provider or model.');
+  proxies.assign(ref, route);
+}
+function holdRoute(sel) {
+  const release = proxies.hold(sel.binding);
+  const releaseBridge = sel.provider === 'clodex' ? proxies.hold(proxies.binding(sel.route)) : null;
+  return () => { release(); releaseBridge?.(); };
+}
+function sameRoute(a, b) {
+  return a && b && a.provider === b.provider && a.route === b.route && a.routeVersion === b.routeVersion && a.binding === b.binding;
+}
 try { migrate(); } catch (e) { console.error('models: migrate', e.message); }
-
-module.exports = { PROVIDERS, DEFAULT_REF, list, resolve, envFor, setKey, removeKey, setDefault, detect, migrate };
+module.exports = { PROVIDERS, DEFAULT_REF, list, resolve, envFor, setKey, removeKey, setDefault, detect, migrate,
+  setClodexModels, clodexConnected, migrateProxy, writeConsoleEnv, blockConsole, assignRoute, sameRoute, holdRoute, backgroundEnv };

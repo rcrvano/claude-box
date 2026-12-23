@@ -17,6 +17,18 @@ test('recording is off by default and begin() then leaves the environment alone'
   assert.deepStrictEqual(r.env, { A: '1' });
 });
 
+test('recording never replaces an inherited proxy', async t => {
+  wire.setSettings({ enabled: true });
+  t.after(() => wire.setSettings({ enabled: false }));
+  for (const key of ['HTTP_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
+    const env = { [key]: 'http://proxy.example.com:8080' };
+    const r = await wire.begin('chat', 'proxy', env);
+    r.finish();
+    assert.strictEqual(r.id, null);
+    assert.strictEqual(r.env, env);
+  }
+});
+
 test('compact stores only what an earlier request did not send', () => {
   const st = { parts: new Map(), prev: [] };
   const m1 = { role: 'user', content: [{ type: 'text', text: 'hi', cache_control: { type: 'ephemeral' } }] };
