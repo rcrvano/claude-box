@@ -41,9 +41,9 @@ const instAt = html.indexOf('===== instances switcher');
 const instLineEnd = instAt > 0 ? html.indexOf('\n', instAt) : -1;
 const instBlock = instAt > 0 ? html.slice(instAt, html.indexOf('=====', instLineEnd)) : '';
 
-test('side-head: logo stays, the claude-box wordmark is gone, the instances chip is there', () => {
+test('sidebar: logo toggles the navigation rail, instances chip stays in the session header', () => {
   assert.ok(headAt > 0, 'the sidebar header exists');
-  assert.match(sideHead, /brand-mark/, 'the logo stays');
+  assert.ok(/<button id="railToggle"[^>]*>\s*<svg class="brand-mark"/.test(html), 'the logo opens the rail');
   assert.ok(!sideHead.includes('<b>box</b>'), 'the wordmark is removed from the sidebar header');
   assert.match(sideHead, /<button id="instbtn" class="ichip" type="button" title="Instances">/);
   assert.match(sideHead, /id="instname"/);

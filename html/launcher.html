@@ -35,7 +35,7 @@
     --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
     --display:'Space Grotesk',system-ui,sans-serif;
     --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;
-    --side:290px; --rp:310px;
+    --rail:60px; --rail-wide:238px; --rp:310px;
   }
   /* dark theme: data-theme is set before the first paint (see the script in <head>) */
   :root[data-theme=dark]{
@@ -56,13 +56,16 @@
   html,body{height:100%}
   body{margin:0;background:var(--panel);color:var(--ink);font:15px/1.6 var(--sans);overflow:hidden;
        -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
-  .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);height:100vh;height:100dvh}
+  .app{--rail-space:var(--rail);--side:calc(var(--rail-space) + clamp(250px,22vw,306px));display:grid;grid-template-columns:var(--side) minmax(0,1fr);height:100vh;height:100dvh}
   .hidden{display:none!important}
   button{font-family:inherit}
 
   /* ---------- sidebar ---------- */
-  #side{display:flex;flex-direction:column;min-height:0;background:var(--paper);border-right:1px solid var(--line);font-size:14px;line-height:1.45}
-  .side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 14px 10px;position:relative}
+  #side{position:relative;padding-left:var(--rail-space);min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--paper);border-right:1px solid var(--line);font-size:14px;line-height:1.45}
+  .side-head{display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;min-height:60px;position:relative}
+  .side-head h2{font:700 20px var(--display);letter-spacing:-.04em;margin:0;color:var(--ink)}
+  .side-head .iconbtn{flex:none}
+  #densitybtn[aria-pressed=true]{background:var(--tint);color:var(--iris)}
   /* instances switcher: the chip in the header, the floating panel, the add/edit dialog */
   .ichip{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:5px 9px;font:600 12.5px var(--sans);color:var(--ink);cursor:pointer;text-align:left}
   .ichip:hover{background:var(--hover)}
@@ -119,13 +122,46 @@
   .iconbtn{background:transparent;border:0;border-radius:8px;color:var(--slate);cursor:pointer;
            width:30px;height:30px;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
   .iconbtn:hover{background:var(--hover);color:var(--ink)}
-  .navbtn{display:flex;align-items:center;gap:10px;margin:0 8px;padding:8px 10px;border:0;border-radius:9px;
-          background:transparent;color:var(--ink);font:500 14px var(--sans);cursor:pointer;text-align:left}
-  .navbtn:hover{background:var(--hover)}
-  .navbtn .ico{width:18px;text-align:center;color:var(--slate);font-size:16px}
-  .searchbox{margin:2px 8px 6px;position:relative}
-  .navbtn.on{background:var(--sel);font-weight:600}
-  .ibadge{margin-left:auto;background:var(--iris);color:#fff;border-radius:999px;padding:0 7px;font:600 11.5px var(--sans);line-height:18px}
+  /* The icon column is reserved in the grid. Hover only covers the session list. */
+  #rail{position:absolute;inset:0 auto 0 0;z-index:12;width:var(--rail);display:flex;flex-direction:column;
+        overflow:hidden;background:#191d2b;color:#c1c7d8;transition:width .19s ease,box-shadow .19s ease}
+  #rail.expanded{width:var(--rail-wide);box-shadow:6px 0 24px #0b10272b}
+  @media(min-width:1040px){
+    .app.rail-pinned{--rail-space:var(--rail-wide)}
+    .rail-pinned #rail{box-shadow:none}
+  }
+  .rail-head{display:flex;align-items:center;flex:none;height:60px;width:var(--rail-wide);padding-right:12px}
+  #rail button{border:0;cursor:pointer;display:flex;align-items:center;color:inherit;background:none;white-space:nowrap}
+  #rail button:focus-visible{outline:2px solid #b2b5ff;outline-offset:-2px}
+  #rail .brand-mark{width:34px;height:34px;margin:0 calc((var(--rail) - 34px)/2)}
+  #rail .brand-mark g[stroke]{stroke:#989aff}
+  #railToggle{height:100%;padding:0;font:700 19px var(--display);letter-spacing:-.04em}
+  #railToggle .rail-label{color:white}
+  #railPin{margin-left:auto;padding:7px;border-radius:8px;visibility:hidden}
+  #rail.expanded #railPin{visibility:visible}
+  @media(max-width:1039px){#rail #railPin{display:none}}
+  #railActions{flex:1;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;padding:8px 0}
+  #railActions::-webkit-scrollbar{display:none}
+  #railActions hr{border:0;border-top:1px solid #34394b;margin:12px 15px}
+  .rail-foot{border-top:1px solid #303546;padding:7px 0 9px;flex:none}
+  .rail-label{opacity:0;transition:opacity .1s}
+  .expanded .rail-label{opacity:1;transition-delay:.06s}
+  .navbtn{position:relative;height:43px;border-radius:10px;margin:2px 9px;padding:0;overflow:visible;
+          width:calc(100% - 18px);font:600 13.5px var(--sans);text-align:left}
+  .navbtn>svg,#railPin svg,#densitybtn svg,.searchbox svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  .navbtn>svg{width:20px;height:20px;margin:0 calc((var(--rail) - 38px)/2)}
+  .navbtn .rail-label{padding-left:10px}
+  .rail-foot .navbtn{height:39px}
+  #rail button:hover,#rail button.on,#railPin[aria-pressed=true]{background:#30364b;color:#fff}
+  #rail #taskbtn{color:white;background:#6564e7}
+  #rail #taskbtn:hover{background:#7775f5}
+  #rail .ibadge,#rail .vbadge{position:absolute;right:-5px;top:0;background:#ffab70;border:2px solid #191d2b;
+    color:#2b1720;font:600 10px/16px var(--sans);min-width:20px;text-align:center;padding:0 3px;border-radius:20px}
+  #rail.expanded :is(.ibadge,.vbadge){right:12px;top:50%;transform:translateY(-50%);border:0;padding:2px 6px;font-size:11px}
+  @media(max-height:670px){.rail-head{height:50px}#railActions{padding-block:2px}#railActions hr{margin-block:6px}
+    .navbtn,.rail-foot .navbtn{height:36px}.rail-foot{padding-block:4px}}
+  @media(prefers-reduced-motion:reduce){#rail,.rail-label{transition:none}}
+  .searchbox{margin:0 12px 6px;position:relative}
   .row .nm small.ib{display:block;font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
   .row.wait .nm small.ib,.row .nm small.ib.needs{color:var(--needs)}
   .row .nm small.ib.problem{color:var(--err)}
@@ -320,11 +356,11 @@
   #revdlg .repos{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;max-height:220px;overflow:auto}
   #revdlg .repos label{display:flex;gap:8px;align-items:center;font:12.5px var(--mono,monospace)}
   #revdlg .rule{background:var(--hover);border-radius:10px;padding:10px 14px;line-height:1.6;font-size:12.5px}
-  .searchbox input[type=text]{width:100%;padding:8px 10px 8px 32px;border:1px solid transparent;border-radius:9px;
-           background:transparent;font:14px var(--sans);color:var(--ink)}
+  .searchbox input[type=text]{width:100%;padding:9px 8px 9px 34px;border:1px solid var(--line);border-radius:9px;
+           background:var(--panel);font:13px var(--sans);color:var(--ink)}
   .searchbox input[type=text]:hover{background:var(--hover)}
-  .searchbox input[type=text]:focus{outline:none;background:var(--panel);border-color:var(--line)}
-  .searchbox .ico{position:absolute;left:11px;top:7px;color:var(--slate);pointer-events:none}
+  .searchbox input[type=text]:focus{outline:none;background:var(--panel);border-color:var(--iris)}
+  .searchbox .ico{position:absolute;left:10px;top:10px;color:var(--slate);pointer-events:none}
   .scope{display:flex;align-items:center;gap:6px;margin:4px 4px 0 10px;color:var(--slate);font-size:12px;cursor:pointer;user-select:none}
   .scope input{accent-color:var(--iris)}
   #list,#results{flex:1;min-height:0;overflow-y:auto;padding:4px 0 16px}
@@ -337,7 +373,14 @@
   .row{position:relative;display:flex;align-items:center;gap:9px;margin:1px 8px;padding:7px 10px;border-radius:9px;
        color:var(--ink);text-decoration:none;cursor:pointer}
   .row:hover{background:var(--hover)}
-  .row.active{background:var(--sel)}
+  #list .row{font-size:13px;padding:8px 11px}
+  #list .row.active{background:var(--tint-3)}
+  #list .row.active .nm{color:var(--iris-d);font-weight:600}
+  #list .row .nm small{font-weight:400}
+  #list .folder-name{display:block;font-size:11.5px;margin-top:2px;color:var(--slate);overflow:hidden;text-overflow:ellipsis}
+  #side.compact #list .row{padding-block:6px}
+  #side.compact #list .nm small{display:none}
+  #list>.sectlbl:first-child{margin-top:4px}
   .row .dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--stop)}
   .row.live .dot{background:var(--live)}
   .row.wait .dot{background:var(--wait);box-shadow:0 0 0 3px rgba(224,161,0,.18)}
@@ -433,7 +476,7 @@
   #srch .hit .m{color:var(--mute);font-size:11px;margin-bottom:3px}
   #srch .hit .x{font-size:12.5px;white-space:pre-wrap;word-break:break-word;color:var(--body)}
   @media (max-width:720px){ #srch .slist{flex:1;border-right:0} #srch .sprev{display:none} #srch{padding-top:4vh} }
-  /* sidebar footer: sessions, host load bars, Settings + voice icons */
+  /* Session count and host / box metrics stay below the session list. */
   .side-foot{padding:10px 12px 10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
   .side-foot .fst{display:flex;align-items:center;gap:8px;padding:0 4px;font-size:12.5px;color:var(--slate);min-width:0;white-space:nowrap}
   .side-foot .fst b{color:var(--ink);font-weight:600}
@@ -441,6 +484,8 @@
   .side-foot .meters:empty{display:none}
   .side-foot .mt{font-size:11px;color:var(--mute);min-width:0}
   .side-foot .mt div{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
+  .side-foot .meters{container-type:inline-size}
+  @container (max-width:245px){.side-foot .mt div:first-child{flex-direction:column;gap:0}}
   .side-foot .mt b{font-weight:600;color:var(--body);overflow:hidden;text-overflow:ellipsis}
   .side-foot .mt .bar{height:4px;border-radius:2px;background:#e3e6ec;margin-top:4px;overflow:hidden}
   .side-foot .mt .bar i{display:block;height:100%;border-radius:2px;background:var(--iris)}
@@ -452,16 +497,9 @@
   .stor .bx .bxr .p.sub{padding-left:14px} .stor .bx .bxr .s{flex:0 0 70px;text-align:right}
   .stor .bx .bxr .g{flex:0 0 80px;height:4px;border-radius:2px;background:#e3e6ec;overflow:hidden} .stor .bx .bxr .g i{display:block;height:100%;background:var(--iris)}
   .side-foot .mt.hot b{color:var(--err)} .side-foot .mt.hot .bar i{background:var(--err)}
-  .side-foot .frow{display:flex;align-items:center;gap:2px}
-  .side-foot .frow .sp{flex:1}
-  .setbtn{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:var(--body);font:14px var(--sans);padding:6px 8px;border-radius:8px;cursor:pointer}
-  .setbtn:hover{background:var(--hover);color:var(--ink)}
-  .setbtn svg,.fib svg{width:16px;height:16px;flex:none}
-  .fib{display:inline-flex;align-items:center;gap:5px;height:32px;min-width:32px;justify-content:center;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--slate);font:600 11.5px var(--sans);cursor:pointer}
-  .fib:hover{background:var(--hover);color:var(--ink)}
-  .fib.on{color:var(--iris);background:#ececfb}
-  .fib.quiet{color:var(--mic);background:#e8effd}
-  .fib.wait{color:#fff;background:var(--err)}
+  #scount{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #rail button.quiet{color:#ffbf8f}
+  #rail button.wait{color:#fff;background:var(--err)}
   .livedot{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
 
   /* ---------- main ---------- */
@@ -968,8 +1006,6 @@
   #sshd .bt{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
   #sshbtn{color:var(--amber,#b7791f)}
   /* Vault (web-vault.js): the keys, and a session's request for one */
-  .navbtn .vbadge{margin-left:auto;background:var(--wait);color:#fff;border-radius:999px;font:700 11px var(--sans);padding:1px 7px}
-  .navbtn .vbadge.hidden{display:none}
   #vaultd,#vreq{position:fixed;inset:0;z-index:62;background:var(--backdrop);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px 16px}
   #vreq{z-index:64;padding-top:14vh} #vaultd.on,#vreq.on{display:flex}
   #vaultd .vbox,#vreq .vbox{width:min(860px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(14,17,22,.28);overflow:hidden}
@@ -1425,9 +1461,9 @@
   /* ---------- right-hand "Today" panel ---------- */
   .app.rp{grid-template-columns:var(--side) minmax(0,1fr) var(--rp)}
   /* the artifact panel (show_artifact): takes Today's place while open */
-  /* --artw: the width dragged with the panel's left edge (kept per browser), else 44% */
-  .app.art{grid-template-columns:var(--side) minmax(0,1fr) var(--artw,minmax(360px,44%))}
-  .app.art.artwide{grid-template-columns:var(--side) minmax(0,.7fr) minmax(0,1.3fr)}
+  /* Keep 360px for chat even when pinning the rail after restoring the saved panel width. */
+  .app.art{grid-template-columns:var(--side) minmax(0,1fr) min(var(--artw,44%),calc(100% - var(--side) - 360px))}
+  .app.art.artwide{grid-template-columns:var(--side) minmax(360px,.7fr) minmax(0,1.3fr)}
   #app.art #rpanel{display:none}
   #artp{display:none;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-left:1px solid var(--line);position:relative}
   #artp .grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:3;touch-action:none}
@@ -1606,9 +1642,8 @@
     #artp .grip{display:none}
   }
   @media (max-width:760px){
-    .app.rp{grid-template-columns:1fr}
-    .app{grid-template-columns:1fr}
-    #side{position:fixed;z-index:20;left:0;top:0;bottom:0;width:min(86vw,320px);transform:translateX(-100%);
+    .app,.app.rp,.app.art,.app.art.artwide{grid-template-columns:minmax(0,1fr);--rail:54px}
+    #side{position:fixed;z-index:20;left:0;top:0;bottom:0;width:min(94vw,368px);transform:translateX(-100%);
           transition:transform .18s ease}
     .app.drawer #side{transform:none;box-shadow:0 0 40px rgba(0,0,0,.35)}
     #menubtn{display:inline-flex}
@@ -1620,7 +1655,9 @@
 </style></head><body><div class="app" id="app">
 
 <aside id="side">
-  <div class="side-head"><svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="claude-box"> <g fill="none" stroke="#5B5BD6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"> <path d="M19 14 H13 V50 H19"/> <path d="M45 14 H51 V50 H45"/> </g> <g transform="translate(20 20) scale(0.024)"> <path fill="#D97757" d="M474.0000305,1000L449,981l-14.0000305-31.000061L449,888l16-80
+  <nav id="rail" aria-label="Main navigation">
+    <div class="rail-head">
+      <button id="railToggle" type="button" aria-label="Toggle navigation labels" aria-expanded="false" aria-controls="railActions"><svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="claude-box"> <g fill="none" stroke="#5B5BD6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"> <path d="M19 14 H13 V50 H19"/> <path d="M45 14 H51 V50 H45"/> </g> <g transform="translate(20 20) scale(0.024)"> <path fill="#D97757" d="M474.0000305,1000L449,981l-14.0000305-31.000061L449,888l16-80
  l13-63.999939L490,665l7.0000305-26L496,637l-4.9999695,1L431,720l-91,123l-72,76l-17,7.000061L221,911l3-28l17-24.000061
  l99-126.9998779L400.0000305,653L439,608l-1-6h-2l-264,172L125,780l-21-19l3-31l10-10l79-55l197-110l3-10l-3-5h-9.9999695
  l-33.000061-2L238,535l-97-4l-95-5l-24-5L0,491.0000305L2,476l20-12.9999695L51,465l63,5l94.9999847,6L278,480.0000305l102,11h16
@@ -1631,19 +1668,34 @@
  l-32.000061,57L691,443h7.000061L817,417.0000305l64.999939-11L958,393l35,16l4,16l-14.000061,34L901,479l-96,19l-143,34l-2,1l2,3
  l64,6l28,2h68l126.000061,9L981,575l19,26l-3,21l-51,25l-68-16l-160-38l-54-13h-8v4l46,45l83,75l105,97.000061l5,23.9998779
  L881.999939,845L868,843l-92-70l-36-31l-80-66.999939h-5V682l18,27.000061L771,856l5,45l-7,13.999939L743,924l-27-5l-58-80l-59-91
- l-48-81l-5,4l-29,302l-13,15L474.0000305,1000z"/> </g> </svg><button id="instbtn" class="ichip" type="button" title="Instances"><span class="gi">⇄</span><span class="gnm" id="instname"></span><span class="chev">▾</span></button><div id="ipop" class="ipop"></div><button id="themebtn" class="iconbtn" type="button"></button></div>
-  <button id="newbtn" class="navbtn" type="button" title="The workspace folders: browse, open, upload"><span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg></span>Workspace</button>
-  <button id="taskbtn" class="navbtn" type="button" title="A session for a Jira issue or a topic, in its own folder with a worktree of each repository"><span class="ico">＋</span>New session</button>
-  <button id="tmpbtn" class="navbtn" type="button" title="A throwaway session in a fresh folder under /workspace/tmp"><span class="ico">＋</span>New temp session</button>
-  <button id="termbtn" class="navbtn" type="button" title="bash in the container (gh auth login, git, …)"><span class="ico" style="font:600 12px var(--mono)">&gt;_</span>Terminal</button>
-  <button id="inboxbtn" class="navbtn" type="button" title="Sessions that need a look: questions, permissions, problems, finished work"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg></span>Inbox<span class="ibadge hidden" id="ibadge"></span></button>
-  <button id="vaultbtn" class="navbtn" type="button" title="Vault: your keys, tokens and env files; sessions ask, you allow"><span class="ico">🔐</span>Vault<span class="vbadge hidden" id="vaultn"></span></button>
-  <button id="schedbtn" class="navbtn" type="button" title="Schedules: prompts that run on their own, a new session each run"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span>Schedules<span class="ibadge hidden" id="schedn" title="Made by a session: waits for you to turn it on"></span></button>
-  <button id="revbtn" class="navbtn" type="button" title="PR review: other people's pull requests reviewed automatically"><span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5"/></svg></span>PR review<span class="ibadge hidden" id="revn" title="Reviews you have not looked at yet"></span></button>
-  <button id="kbbtn" class="navbtn" type="button" title="Knowledge base: how you work, learned nightly from your sessions; sessions look it up"><span class="ico">📚</span>Knowledge base</button>
-  <button id="sshbtn" class="navbtn hidden" type="button" title="git signs commits with an ssh key that has a passphrase: unlock it once for every session until the box restarts"><span class="ico">🔑</span>Unlock signing key</button>
+ l-48-81l-5,4l-29,302l-13,15L474.0000305,1000z"/> </g> </svg><span class="rail-label">claude-box</span></button>
+      <button id="railPin" type="button" aria-label="Pin navigation" title="Pin navigation" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-7 0v6l-4 4v2h14v-2l-4-4V3m-3 12v7"/></svg></button>
+    </div>
+    <div id="railActions">
+      <button id="newbtn" class="navbtn" type="button" title="The workspace folders: browse, open, upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v1M3 7v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-1.7L22 9H7a2 2 0 0 0-2 1.6L3 19"/></svg><span class="rail-label">Workspace</span></button>
+      <button id="taskbtn" class="navbtn" type="button" title="A session for a Jira issue or a topic, in its own folder with a worktree of each repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span class="rail-label">New session</span></button>
+      <button id="tmpbtn" class="navbtn" type="button" title="A throwaway session in a fresh folder under /workspace/tmp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3q4-2 8 0M20 6q2 3 1.5 6M20.5 16a10 10 0 0 1-5 5M11 22q-4 0-7-4M2.5 14Q1 9 4.5 5.5M12 8v8M8 12h8"/></svg><span class="rail-label">New temp session</span></button>
+      <button id="termbtn" class="navbtn" type="button" title="bash in the container (gh auth login, git, …)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6m8 0h7"/></svg><span class="rail-label">Terminal</span></button>
+      <hr>
+      <button id="inboxbtn" class="navbtn" type="button" title="Sessions that need a look: questions, permissions, problems, finished work"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l3-8h12l3 8v7H3zM3 12h5l2 3h4l2-3h5"/></svg><span class="rail-label">Inbox</span><span class="ibadge hidden" id="ibadge"></span></button>
+      <button id="vaultbtn" class="navbtn" type="button" title="Vault: your keys, tokens and env files; sessions ask, you allow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 21H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 10ZM7 10V7a5 5 0 1 1 10 0v3m-5 5v2"/></svg><span class="rail-label">Vault</span><span class="vbadge hidden" id="vaultn"></span></button>
+      <button id="schedbtn" class="navbtn" type="button" title="Schedules: prompts that run on their own, a new session each run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 6.5V12l4 2"/></svg><span class="rail-label">Schedules</span><span class="ibadge hidden" id="schedn" title="Made by a session: waits for you to turn it on"></span></button>
+      <button id="revbtn" class="navbtn" type="button" title="PR review: other people's pull requests reviewed automatically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5A2.5 2.5 0 1 1 2.5 5a2.5 2.5 0 0 1 5 0Zm0 14A2.5 2.5 0 1 1 2.5 19a2.5 2.5 0 0 1 5 0Zm14 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM5 7.5v9M19 16V9q0-4-4-4h-3m3-3-3 3 3 3"/></svg><span class="rail-label">PR review</span><span class="ibadge hidden" id="revn" title="Reviews you have not looked at yet"></span></button>
+      <button id="kbbtn" class="navbtn" type="button" title="Knowledge base: how you work, learned nightly from your sessions; sessions look it up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></svg><span class="rail-label">Knowledge base</span></button>
+      <button id="sshbtn" class="navbtn hidden" type="button" title="git signs commits with an ssh key that has a passphrase: unlock it once for every session until the box restarts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14a6 6 0 1 0-5-5L2 17v5h5v-4h4v-2zM17 7h.01"/></svg><span class="rail-label">Unlock signing key</span></button>
+    </div>
+    <div class="rail-foot">
+      <button id="snoozebtn" class="navbtn hidden" type="button"></button>
+      <button id="voicebtn" class="navbtn" type="button" aria-label="Voice alerts"></button>
+      <button id="themebtn" class="navbtn" type="button"></button>
+      <button id="setbtn" class="navbtn" type="button" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3 10 1.8h4L15 5l2 .9 3-.7 2 3.5-2.2 2.5v2l2.2 2.4-2 3.5-3.1-.7-1.8 1-1 3h-4l-1-3-2-1-3 .7-2-3.5 2.1-2.4v-2L2 8.7l2-3.5 3 .7 2-1zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/></svg><span class="rail-label">Settings</span></button>
+    </div>
+  </nav>
+  <div class="side-head"><h2>Sessions</h2><button id="instbtn" class="ichip" type="button" title="Instances"><span class="gi">⇄</span><span class="gnm" id="instname"></span><span class="chev">▾</span></button><div id="ipop" class="ipop"></div>
+    <button type="button" class="iconbtn" id="densitybtn" aria-label="Compact session list" title="Compact session list" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/></svg></button>
+  </div>
   <div class="searchbox">
-    <span class="ico">⌕</span><input id="q" type="text" placeholder="Search history" autocomplete="off" title="Type and press Enter: sessions, folders and history (Cmd+K)">
+    <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></svg></span><input id="q" type="text" placeholder="Search sessions and history" aria-label="Search sessions and history" autocomplete="off" title="Type and press Enter: sessions, folders and history (Cmd+K)">
   </div>
   <nav id="list"><div class="empty">loading…</div></nav>
   <div id="results" class="hidden"></div>
@@ -1672,12 +1724,10 @@
     <div class="emsg hidden" id="fedmsg"></div>
     <textarea id="fedta" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
   </div></div>
-  <div class="side-foot"><div class="fst"><span class="livedot"></span><span id="scount">…</span></div>
+  <div class="side-foot">
+    <div class="fst"><span class="livedot"></span><span id="scount">…</span></div>
     <div class="meters" id="hostm"></div>
-    <div class="frow"><button id="setbtn" class="setbtn" type="button" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button><span class="sp"></span>
-    <button id="voicebtn" class="fib" type="button" aria-label="Voice alerts"></button>
-    <button id="snoozebtn" class="fib hidden" type="button" aria-label="Quiet for an hour"></button>
-    </div></div>
+  </div>
 </aside>
 <div id="scrim"></div>
 <div id="menu"></div>
@@ -1888,7 +1938,7 @@ function applyTheme(){
   var b=$('themebtn'); if(!b) return;
   b.title='Switch to the '+(t==='dark'?'light':'dark')+' theme';
   b.setAttribute('aria-label', b.title);
-  b.innerHTML=THEME_ICON[t];      // dark shows a sun (go light), light shows a moon (go dark)
+  b.innerHTML=THEME_ICON[t]+'<span class="rail-label">'+(t==='dark'?'Light':'Dark')+' mode</span>';
 }
 $('themebtn').addEventListener('click', function(){
   var next=document.documentElement.dataset.theme==='dark'?'light':'dark';
@@ -5664,6 +5714,65 @@ function syncUrl(){
 }
 
 // ======================= sidebar =======================
+function initNavigationRail(){
+  var rail=$('rail'), toggle=$('railToggle'), pin=$('railPin'), density=$('densitybtn');
+  var wide=matchMedia('(min-width:1040px)'), pinned=false, held=false, timer;
+  function expand(on){
+    clearTimeout(timer);
+    rail.classList.toggle('expanded',on);
+    toggle.setAttribute('aria-expanded',on);
+  }
+  var preferPinned=ls('cb.railPinned')==='1';
+  function togglePin(){
+    preferPinned=!preferPinned;
+    ls('cb.railPinned',preferPinned?'1':'0');
+    restore();
+  }
+  function restore(){
+    pinned=wide.matches && preferPinned;
+    held=false;
+    $('app').classList.toggle('rail-pinned',pinned);
+    pin.setAttribute('aria-pressed',pinned);
+    pin.title=pinned?'Unpin navigation':'Pin navigation';
+    pin.setAttribute('aria-label',pin.title);
+    expand(pinned);
+  }
+  function dismiss(){ held=false; expand(pinned); }
+  rail.addEventListener('pointerenter',function(e){
+    if(e.pointerType!=='mouse' || pinned) return;
+    clearTimeout(timer); timer=setTimeout(function(){ expand(true); },150);
+  });
+  rail.addEventListener('pointerleave',function(e){
+    if(e.pointerType!=='mouse' || pinned || held) return;
+    clearTimeout(timer); timer=setTimeout(dismiss,150);
+  });
+  rail.addEventListener('focusin',function(e){ if(e.target.matches(':focus-visible')) expand(true); });
+  rail.addEventListener('focusout',function(e){ if(!rail.contains(e.relatedTarget)) dismiss(); });
+  toggle.addEventListener('click',function(){
+    if(pinned){ togglePin(); return; }
+    held=!rail.classList.contains('expanded'); expand(held);
+  });
+  pin.addEventListener('click',togglePin);
+  rail.addEventListener('click',function(e){
+    if(e.target.closest('#railActions .navbtn, #setbtn')) dismiss();
+  });
+  document.addEventListener('pointerdown',function(e){ if(!rail.contains(e.target)) dismiss(); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') dismiss(); });
+  wide.addEventListener('change',restore);
+  restore();
+  function compact(on){
+    $('side').classList.toggle('compact',on);
+    density.setAttribute('aria-pressed',on);
+    density.title=on?'Show session details':'Compact session list';
+  }
+  density.addEventListener('click',function(){
+    var on=!$('side').classList.contains('compact');
+    ls('cb.sessionCompact',on?'1':'0'); compact(on);
+  });
+  compact(ls('cb.sessionCompact')==='1');
+}
+initNavigationRail();
+
 var LISTSIG='';
 var RECENT_SEC=3*86400;
 function renderList(force){
@@ -5724,10 +5833,11 @@ function group(id, label, tip, arr, defClosed, catId, total){
                (catId===ACTIVE_CAT?'':'<button type="button" data-act="delcat" data-cat="'+esc(catId)+'" title="Delete category">✕</button>')+'</span>':'')+'</div>';
   if(closed) return h;
   arr.forEach(function(s){
-    var cls=statusClass(s), dn=dispName(s);
+    var cls=statusClass(s), dn=dispName(s), sub=inboxLine(s.token);
+    if(!sub && catId && s.cwd && base(s.cwd)!==dn) sub='<small class="folder-name">'+esc(base(s.cwd))+'</small>';
     h+='<a class="row '+cls+(s.token===ACTIVE?' active':'')+'" href="?s='+encodeURIComponent(s.token)+
        '" draggable="true" data-key="'+esc(s.token)+'" title="'+esc(dn+(s.cwd?'\n'+s.cwd:''))+'">'+
-       '<span class="dot"></span><span class="nm">'+esc(dn)+inboxLine(s.token)+'</span>'+
+       '<span class="dot"></span><span class="nm">'+esc(dn)+sub+'</span>'+
        (s.live&&s.mode==='console'?'<span class="tag" title="open in the console">&gt;_</span>':'')+
        '<span class="when">'+fmt(s.lastActivity)+'</span>'+
        '<button class="more" type="button" title="Move to category…" aria-label="Move to category">⋯</button>'+
@@ -7801,16 +7911,18 @@ function voiceReady(){ return !navigator.userActivation || navigator.userActivat
 function voiceBtn(){
   var b=$('voicebtn'); if(!b) return;
   var wait=SAY.on && SAY.q.length && !voiceReady(), quiet=SAY.on && (voiceSnoozed() || SAY.meeting);
-  b.innerHTML=(SAY.on?IC_SPEAK:IC_MUTE)+(wait?'<span>Click to hear</span>':SAY.meeting&&SAY.on?'<span>Meeting</span>':'');
-  b.className='fib'+(!SAY.on?'':quiet?' quiet':(wait?' wait':' on'));
+  var label=wait?'Click to hear':SAY.on && SAY.meeting?'Quiet in meeting':'Voice alerts: '+(SAY.on?'on':'off');
+  b.innerHTML=(SAY.on?IC_SPEAK:IC_MUTE)+'<span class="rail-label">'+label+'</span>';
+  b.setAttribute('aria-pressed',SAY.on);
+  b.className='navbtn'+(!SAY.on?'':quiet?' quiet':(wait?' wait':' on'));
   b.title=!SAY.on?'Voice alerts are off. Click to have this tab read out what sessions send (Monitoring/notify.sh)'
     :SAY.meeting?'Voice alerts: quiet during the calendar meeting (until '+new Date(SAY.meeting).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+')'
     :wait?'Voice alerts: a phrase is waiting; click anywhere in the page to hear it'
     :'Voice alerts are on. Click to turn them off';
   var z=$('snoozebtn'); if(!z) return;
   var left=Math.ceil((SAY.snooze-Date.now())/60000);
-  z.innerHTML=voiceSnoozed()?IC_BELLOFF+'<span>'+left+'m</span>':IC_BELL;
-  z.className='fib'+(voiceSnoozed()?' quiet':'')+(SAY.on?'':' hidden');
+  z.innerHTML=(voiceSnoozed()?IC_BELLOFF:IC_BELL)+'<span class="rail-label">'+(voiceSnoozed()?'Resume alerts · '+left+'m left':'Quiet for an hour')+'</span>';
+  z.className='navbtn'+(voiceSnoozed()?' quiet':'')+(SAY.on?'':' hidden');
   z.title=voiceSnoozed()?'Quiet for '+left+' more min. Click to speak again':'Quiet for an hour (for a call that is not in the calendar)';
 }
 function voicePlay(){
