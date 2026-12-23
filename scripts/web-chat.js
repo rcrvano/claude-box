@@ -910,7 +910,8 @@ function consumeLine(l, acc) {
   if ((e.type !== 'user' && e.type !== 'assistant') || e.isSidechain) return;
   if (!e.uuid || !e.message) return;
   acc.win.push({ type: e.type, uuid: e.uuid, message: e.message, parent_tool_use_id: e.parent_tool_use_id || null, meta: !!e.isMeta,
-    isCompactSummary: e.isCompactSummary || undefined, from: (e.origin && e.origin.name) || undefined });
+    isCompactSummary: e.isCompactSummary || undefined, sourceToolUseID: e.sourceToolUseID || undefined,
+    from: (e.origin && e.origin.name) || undefined });
 }
 // Start offset of the transcript line that ends right before byte offset `pos` (`pos` is itself a
 // line start). Probes backward in growing chunks, so a line of any length costs one small probe —

@@ -2917,9 +2917,10 @@ function loadOlder(p){
 function checkOlder(p){ if(p.more && !p.loadingOlder && p.log.scrollTop<400) loadOlder(p); }
 function olderIn(p, o){ if(p.olderEl) p.olderEl.classList.remove('loading');
   var real=p.inner, tmp=document.createElement('div'), live=p.r.live, cur=p.r.cur, echo=p.r.pendingEcho;
+  var pendingSkill=p.r.pendingSkill; p.r.pendingSkill=null;
   p.inner=tmp; p.prepending=true; p.r.live=[]; p.r.pendingEcho=[];
   try{ (o.items||[]).forEach(function(m){ renderItem(p,m); }); }
-  finally{ p.inner=real; p.prepending=false; p.r.live=live; p.r.cur=cur; p.r.pendingEcho=echo; }
+  finally{ p.inner=real; p.prepending=false; p.r.live=live; p.r.cur=cur; p.r.pendingEcho=echo; p.r.pendingSkill=pendingSkill; }
   var ref=p.olderEl?p.olderEl.nextSibling:real.firstChild, y0=ref?ref.getBoundingClientRect().top:0;
   var frag=document.createDocumentFragment(); while(tmp.firstChild) frag.appendChild(tmp.firstChild);
   real.insertBefore(frag, ref);
@@ -4235,13 +4236,6 @@ function userTextHtml(p, t, imgs, from){
   if(cmd){ var args=/<command-args>([\s\S]*?)<\/command-args>/.exec(t); addUser(p, cmd[1].trim()+(args&&args[1].trim()?' '+args[1].trim():'')); return; }
   var out=/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/.exec(t);
   if(out){ if(out[1].trim()) p.inner.appendChild(el('div','note','<pre>'+esc(out[1].trim())+'</pre>')); return; }
-  // a skill's instructions (SKILL.md) injected after a Skill call: collapsed, opens on click
-  var sk=/^Base directory for this skill: (\S+)/.exec(t);
-  if(sk){
-    var d=el('details','skilldoc'), nm=sk[1].replace(/\/+$/,'').split('/').pop();
-    d.innerHTML='<summary>'+esc(nm)+' · skill instructions</summary><div class="body">'+md(t)+'</div>';
-    p.inner.appendChild(d); return;
-  }
   if(/^\s*</.test(t) || /^Caveat:/.test(t)) return;
   // our own optimistic echo arrives back from the SDK — don't print it twice
   var pe=p.r.pendingEcho||[]; var ix=pe.indexOf(t.trim());
@@ -4481,6 +4475,7 @@ function renderItem(p, m){
       p.inner.appendChild(fold); return;
     }
     if(AGENT_MSG.test(peer)){ agentMsg(p, peer, m.from); return; }
+    if(renderSkillInstructions(p,m,c,peer)) return;
     if(m.meta){ note(p, '⏰ scheduled run'); return; }   // cron/scheduled turns collapse to one dim line
     if(typeof c==='string'){ userTextHtml(p,c); return; }
     var imgs=[];
@@ -4493,6 +4488,7 @@ function renderItem(p, m){
     return;
   }
   if(m.type==='assistant'){
+    p.r.pendingSkill=null;
     (Array.isArray(c)?c:[]).forEach(function(b){
       if(b.type==='text'){
         var live=p.r.live.shift();
@@ -4501,6 +4497,7 @@ function renderItem(p, m){
       } else if(b.type==='tool_use'){
         if(!p.replaying && /^mcp__playwright__/.test(b.name||'')){ p.browserAt=Date.now(); browserPill(); }
         if(b.name===ART_TOOL) addArt(p,b); else addTool(p,b);
+        if(b.name==='Skill' && b.input && b.input.skill) p.r.tools[b.id]._skill=b.input.skill;
       }
       else if(b.type==='thinking' && b.thinking){
         var tl=p.inner.lastElementChild, g;
@@ -4512,6 +4509,41 @@ function renderItem(p, m){
     });
     if(m.error) p.inner.appendChild(el('div','note err', esc('API error: '+m.error)));
   }
+}
+// A Skill result and its injected instructions can be separate user events. Only carry
+// a successful invocation to the next text event; never fold an ordinary follow-up by position.
+function renderSkillInstructions(p,m,c,first){
+  var tools=p.r.tools||{}, pending=p.r.pendingSkill;
+  p.r.pendingSkill=null;
+  var results=Array.isArray(c)?c.filter(function(b){return b.type==='tool_result';}):[];
+  if(results.length){
+    pending=null;
+    results.forEach(function(b){
+      var tool=tools[b.tool_use_id];
+      if(!b.is_error && tool && tool._skill) pending=tool._skill;
+    });
+    if(!first) p.r.pendingSkill=pending;
+  }
+  if(!first || (Array.isArray(c) && c.some(function(b){return b.type!=='text' && b.type!=='tool_result';}))) return false;
+  var source=tools[m.sourceToolUseID], name=source && source._skill;
+  if(!name && pending){
+    var heading=/^#\s+(.+?)\s+Skill\s*$/i.exec(first.split('\n',1)[0]);
+    var matches=heading && heading[1].toLowerCase().replace(/\s+/g,'-')===pending.split(':').pop().toLowerCase();
+    if(m.meta || m.isMeta || m.isSynthetic || matches) name=pending;
+  }
+  // Older transcript pages may start after the tool invocation.
+  var dir=/^Base directory for this skill: (\S+)/.exec(first);
+  if(!name && dir) name=dir[1].replace(/\/+$/,'').split('/').pop();
+  if(!name && /^# Update Config Skill\s+Modify Claude Code configuration by updating settings\.json\b/.test(first)) name='update-config';
+  if(!name) return false;
+  var fold=el('details','skilldoc'), title=el('summary'), body=el('div','body');
+  title.textContent=name+' · skill instructions';
+  results.forEach(function(b){
+    if(p.artById && p.artById[b.tool_use_id]) artResult(p,b); else addToolResult(p,b);
+  });
+  body.innerHTML=md(typeof c==='string'?c:c.filter(function(b){return b.type==='text';}).map(function(b){return b.text;}).join('\n'));
+  fold.appendChild(title); fold.appendChild(body); p.inner.appendChild(fold);
+  return true;
 }
 var rafPending={};
 function onStream(p, m){
