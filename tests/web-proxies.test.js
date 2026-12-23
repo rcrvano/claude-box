@@ -86,6 +86,37 @@ test('a console keeps its previous binding until the console exits', { skip: pro
   proxies.remove(id);
 });
 
+test('a self-signed proxy certificate can be pinned in one click', { skip: require('child_process').spawnSync('openssl', ['version']).status !== 0 }, async t => {
+  const { execFileSync } = require('child_process');
+  const tls = require('tls');
+  const tmp = path.join(dir, 'tls-fixture');
+  fs.mkdirSync(tmp, { recursive: true });
+  const cfg = path.join(tmp, 'openssl.cnf');
+  fs.writeFileSync(cfg, ['[req]', 'distinguished_name = dn', '[dn]', 'CN = proxy.example.com', '[ext]', 'subjectAltName = IP:127.0.0.1', ''].join('\n'));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30',
+    '-config', cfg, '-extensions', 'ext', '-keyout', path.join(tmp, 'key.pem'), '-out', path.join(tmp, 'crt.pem')]);
+  const srv = tls.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')), cert: fs.readFileSync(path.join(tmp, 'crt.pem')) }, s => {
+    let buf = '';
+    s.on('data', d => { buf += d; if (buf.includes('\r\n\r\n') && !s.honored) { s.honored = true; s.write('HTTP/1.1 200 Connection established\r\n\r\n'); setTimeout(() => s.destroy(), 400); } });
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const id = proxies.save({ name: 'SelfSigned', type: 'https', host: '127.0.0.1', port: srv.address().port });
+  t.after(() => proxies.remove(id));
+  const verdict = await proxies.check(id);
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.needsCert, true);
+  assert.match(verdict.fingerprint, /^[0-9a-f:]{40,}$/i);
+  await assert.rejects(transport.connect({ type: 'https', host: '127.0.0.1', port: srv.address().port }, 'example.com', 443), /self-signed/i);
+  await proxies.trust(id);
+  const row = proxies.list().profiles.find(p => p.id === id);
+  assert.equal(row.hasCertificate, true);
+  assert.ok(!JSON.stringify(proxies.list()).includes('PRIVATE KEY'));
+  const socket = await transport.connect({ type: 'https', host: '127.0.0.1', port: srv.address().port,
+    certificate: fs.readFileSync(path.join(tmp, 'crt.pem'), 'utf8') }, 'example.com', 443);
+  socket.destroy();
+});
+
 test('a refused CONNECT does not fall back to the destination', async t => {
   const srv = http.createServer();
   srv.on('connect', (_, socket) => socket.end('HTTP/1.1 407 Authentication Required\r\n\r\n'));

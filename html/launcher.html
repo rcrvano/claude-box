@@ -3365,7 +3365,8 @@ function setProxies(body){
         '<button class="linkbtn" data-px="edit">Edit</button><button class="linkbtn" data-px="remove">Delete</button></div>'+
         '<div class="sdesc">'+esc([p.location,p.type.toUpperCase(),p.host+':'+p.port,p.hasCertificate?'Custom certificate':''].filter(Boolean).join(' · '))+'</div>'+
         (p.legacy?'<div class="ferr">The old temporary relay cannot restart. Edit this profile and enter the actual proxy and its trusted certificate.</div>':
-          '<div class="srt"><button class="btn ghost s" data-px="check">Test connection</button><span class="'+(result&&!result.ok?'ferr':'muted')+'">'+(result?esc(result.ok?result.ip+' · '+result.ms+' ms':result.error):'')+'</span></div>')+
+          '<div class="srt"><button class="btn ghost s" data-px="check">Test connection</button><span class="'+(result&&!result.ok?'ferr':'muted')+'">'+(result?esc(result.ok?result.ip+' · '+result.ms+' ms':result.error):'')+'</span></div>'+
+          (result&&!result.ok&&result.needsCert?'<div class="srt"><button class="btn s" data-px="trust">Trust this certificate</button><span class="muted">fingerprint '+esc(result.fingerprint||'')+'</span></div>':''))+
         (used.length?'<div class="sdesc">Assigned to '+used.map(esc).join(', ')+'</div>':'')+'</div>';
     }).join('')||'<div class="srow muted">No saved profiles. Models use their existing box settings.</div>';
   }
@@ -3379,7 +3380,7 @@ function setProxies(body){
       (p.hasPassword?'<label><input name="clearPassword" type="checkbox"> Clear password</label>':'')+
       '<div id="pxtls"><label>Trusted proxy certificate (optional, public PEM only)<input class="finput" name="certificate" type="file" accept=".crt,.pem"></label>'+
       (p.hasCertificate?'<label><input type="checkbox" name="clearCertificate"> Remove saved certificate</label>':'')+
-      '<div class="sdesc">Use a certificate from a trusted source. Otherwise the box uses its normal CA store.</div></div>'+
+      '<div class="sdesc">Use a certificate from a trusted source — or save the profile and trust the certificate it presents from the list below.</div></div>'+
       '<div id="pxplain" class="sdesc">The connection to this proxy is not encrypted. Use only on trusted networks.</div>'+
       '<div class="srt"><button class="btn s" type="submit">Save</button><button class="btn ghost s" type="button">Cancel</button></div><span class="ferr" role="alert"></span></form>';
     var form=editor.querySelector('form'), fields=form.elements;
@@ -3412,8 +3413,11 @@ function setProxies(body){
     var id=b.closest('[data-pxid]').dataset.pxid, p=data.profiles.find(function(x){return x.id===id;});
     if(b.dataset.px==='edit'){edit(p); return;}
     if(b.dataset.px==='remove'&&!confirm('Delete '+p.name+'?')) return;
-    b.disabled=true; if(b.dataset.px==='check') b.textContent='Checking…';
-    proxyRequest({act:b.dataset.px,id:id}).then(draw,function(e){ b.disabled=false; if(b.dataset.px==='check') b.textContent='Test connection'; fail(e); });
+    b.disabled=true; var orig=b.textContent; if(b.dataset.px==='check'||b.dataset.px==='trust') b.textContent='Checking…';
+    proxyRequest({act:b.dataset.px,id:id}).then(function(d){
+      draw(d);
+      if(b.dataset.px==='trust'){ var c=list.querySelector('[data-pxid="'+id+'"] [data-px=check]'); if(c) c.click(); }
+    },function(e){ b.disabled=false; b.textContent=orig; fail(e); });
   };
   proxyRequest().then(draw,fail);
 }

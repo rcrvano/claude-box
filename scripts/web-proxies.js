@@ -191,6 +191,7 @@ function envFor(route, base) {
   return { ...env, HTTPS_PROXY: proxy, HTTP_PROXY: proxy, https_proxy: proxy, http_proxy: proxy,
     NO_PROXY: '127.0.0.1,localhost,::1', no_proxy: '127.0.0.1,localhost,::1' };
 }
+const CERT_ERROR = /self[- ]signed|unable to (?:verify|get local issuer)|SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF|DEPTH_ZERO|ERR_TLS_CERT/i;
 async function check(id) {
   const p = find(id);
   let result;
@@ -198,10 +199,32 @@ async function check(id) {
     if (p.legacy) throw Error();
     result = { ok: true, ...await transport.check(p) };
   } catch (e) {
-    result = { ok: false, error: /407/.test(e.message) ? 'Proxy authentication failed.' : 'Connection failed. Check the endpoint, credentials and TLS certificate.' };
+    result = /407/.test(e.message)
+      ? { ok: false, error: 'Proxy authentication failed.' }
+      : { ok: false, error: 'Connection failed. Check the endpoint, credentials and TLS certificate.' };
+    // A private proxy usually presents its own certificate: offer one-click trust in Settings.
+    if (p.type === 'https' && CERT_ERROR.test(e.message)) {
+      try {
+        const c = await transport.cert(p);
+        result.needsCert = true;
+        result.fingerprint = c.fingerprint;
+        result.error = 'The proxy uses its own certificate that the box does not trust yet.';
+      } catch (_) {}
+    }
   }
   if (data().profiles.includes(p)) checks.set(id, result);
   return result;
 }
+// Trust-on-first-use: pin the certificate the proxy presents. Settings shows the fingerprint,
+// so it can still be checked out-of-band against the proxy server itself.
+async function trust(id) {
+  const p = find(id);
+  if (p.legacy) throw new Error('Replace the temporary relay in Settings > Proxies first.');
+  if (p.type !== 'https') throw new Error('Only HTTPS proxies present a certificate.');
+  const { pem } = await transport.cert(p);
+  if (!/^-----BEGIN CERTIFICATE-----/.test(pem)) throw new Error('The proxy did not present a certificate.');
+  persist({ ...data(), profiles: data().profiles.map(x => x.id === id ? { ...x, certificate: pem, version: randomUUID() } : x) });
+  checks.delete(id);
+}
 const binding = route => bridges.get(route)?.binding;
-module.exports = { list, save, remove, assign, routeFor, version, binding, hold, whenIdle, consoleDir, consoleActive, migrate, prepare, close, envFor, check };
+module.exports = { list, save, remove, assign, routeFor, version, binding, hold, whenIdle, consoleDir, consoleActive, migrate, prepare, close, envFor, check, trust };

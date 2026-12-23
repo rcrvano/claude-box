@@ -6,6 +6,7 @@ const https = require('https');
 const net = require('net');
 const tls = require('tls');
 const path = require('path');
+const { X509Certificate } = require('crypto');
 const TIMEOUT = 12000;
 
 async function connect(profile, host, port) {
@@ -82,4 +83,22 @@ async function check(profile) {
     });
   });
 }
-module.exports = { create, connect, check };
+// A proxy's certificate is public data: read it from the TLS handshake without verifying,
+// so Settings can pin it with one click instead of a manual PEM upload.
+function cert(profile) {
+  return new Promise((resolve, reject) => {
+    const peer = tls.connect({
+      host: profile.host, port: profile.port, rejectUnauthorized: false,
+      servername: net.isIP(profile.host) ? '' : profile.host,
+    }, () => {
+      const timer2 = setTimeout(() => peer.destroy(), TIMEOUT);
+      try { resolve({ pem: new X509Certificate(peer.getPeerCertificate().raw).toString(), fingerprint: peer.getPeerCertificate().fingerprint256 }); }
+      catch (e) { reject(e); }
+      finally { clearTimeout(timer2); peer.destroy(); }
+    });
+    const timer = setTimeout(() => peer.destroy(new Error('Proxy timeout')), TIMEOUT);
+    peer.once('error', e => { clearTimeout(timer); reject(e); });
+    peer.once('close', () => clearTimeout(timer));
+  });
+}
+module.exports = { create, connect, check, cert };

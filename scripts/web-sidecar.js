@@ -433,6 +433,7 @@ const handler = (req, res) => {
               if (o.act === 'save') proxies.save(o.profile || {});
               else if (o.act === 'remove') proxies.remove(o.id);
               else if (o.act === 'assign') models.assignRoute(String(o.ref || ''), String(o.route || ''));
+              else if (o.act === 'trust') await proxies.trust(o.id);
               else throw new Error('Unknown proxy action.');
               await clodex.reconfigure();
             }

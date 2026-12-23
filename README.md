@@ -404,7 +404,9 @@ files 600). **Disconnect** removes the local sign-in.
 
 In **Settings → Proxies**, add a named HTTP, HTTPS or SOCKS5 profile with a host, port, optional
 location and credentials. For a private HTTPS proxy, use the hostname on its certificate and upload
-one trusted **public PEM certificate**, never a private key. HTTP and SOCKS5 do not encrypt proxy
+one trusted **public PEM certificate**, never a private key — or, after a failed test, choose
+**Trust this certificate**: the box reads the certificate the proxy presents and pins it, showing
+its fingerprint so it can be checked against the proxy server. HTTP and SOCKS5 do not encrypt proxy
 credentials on the connection to the proxy. **Test connection** makes an HTTPS request through the
 profile to `api.ipify.org` and displays the exit IP and elapsed time. This checks the route, not
 whether your model provider accepts it.
