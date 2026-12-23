@@ -283,6 +283,30 @@
   #scheddlg .hint{color:var(--mute);font-size:12px}
   #scheddlg .ft{display:flex;align-items:center;gap:8px;padding:14px 22px;border-top:1px solid var(--line)}
   #scheddlg .ft .sp{flex:1}
+  #scheddlg .ft,#scheddlg .hd{gap:10px;flex-wrap:wrap}
+  #scheddlg .hd h3{overflow-wrap:anywhere;min-width:0;flex:1}
+  #scheddlg .tabs,#schedv .tabs{display:flex;gap:16px;border-bottom:1px solid var(--line);padding:0 18px}
+  #scheddlg .tabs button,#schedv .tabs button{border:0;background:none;border-bottom:2px solid transparent;color:var(--slate);font:600 13px var(--sans);padding:12px 0;cursor:pointer}
+  #scheddlg .tabs button.on,#schedv .tabs button.on{border-color:var(--iris);color:var(--iris)}
+  #scheddlg .acgroup{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  #scheddlg .acgroup>header{display:flex;justify-content:space-between;align-items:center;background:var(--tint-2);padding:12px 14px;font-weight:600}
+  #scheddlg .acrow,#schedreview .acrow{display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding:14px;cursor:pointer}
+  #scheddlg .acrow input{appearance:none;cursor:pointer;flex:none;width:38px;height:22px;border-radius:99px;position:relative;border:0;background:var(--focus);margin:0;padding:0}
+  #scheddlg .acrow input:checked{background:var(--iris)}
+  #scheddlg .acrow input:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:white;border-radius:50%}
+  #scheddlg .acrow input:checked:after{left:19px}
+  .schedop{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4;color:var(--ink);font-size:13px}
+  .schedop small,#scheddlg .acgroup small{color:var(--slate);font-size:12px;font-weight:400}
+  .schedop code{font-size:12px;color:var(--iris);white-space:normal;direction:ltr}
+  #scheddlg .acnote,#schedv .acaudit{border-radius:10px;padding:14px;background:var(--tint-2);line-height:1.5;overflow-wrap:anywhere}
+  #scheddlg .acnote.warn{background:var(--warn-bg)}
+  #scheddlg .acnote .lnk{display:block;color:var(--iris);padding:6px 0 0}
+  #scheddlg .acfoot{position:sticky;bottom:0;background:var(--panel);border-radius:0 0 14px 14px}
+  #schedv .acaudit{margin:10px 0;font-size:13px} #schedv .acaudit summary{cursor:pointer} #schedv .acaudit .schedop{padding:8px 0}
+  #schedreview{width:480px;max-width:94vw;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:22px;border-radius:16px;overflow-wrap:anywhere}
+  #schedreview::backdrop{background:var(--backdrop)} #schedreview h3{margin:0;font:600 19px var(--display)}
+  #schedreview p{font-size:13px;color:var(--slate);line-height:1.55} #schedreview footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+  @media(max-width:520px){#scheddlg{padding:10px 6px} #scheddlg .hd,#scheddlg .ft,#scheddlg .bd{padding:12px} #scheddlg .tabs,#schedv .tabs{gap:12px;padding:0 12px} #scheddlg .acrow{padding:12px} #scheddlg .acfoot .hint{flex-basis:100%} #scheddlg .bd input,#scheddlg .bd select{min-width:0;max-width:100%}}
   @media (max-width:760px){ #schedv .rpage{flex-direction:column} #schedv .rlist{width:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)} }
   #revv{position:absolute;inset:0;z-index:4;overflow:auto;background:var(--paper);display:none}
   #revv.on{display:block}
@@ -6069,6 +6093,11 @@ function schedLoad(){
     var n=(d.schedules||[]).filter(function(x){ return x.proposedBy && !x.enabled; }).length, b=$('schedn');
     b.textContent=n; b.classList.toggle('hidden', !n);
     if(SCHED.open) renderSched();
+    var a=SCHED.access, old=SCHED.edit, fresh=a&&old&&schedById(old.id);
+    if(fresh && !a.busy && !$('schedreview')){
+      $('scheddlgbox').querySelector('[data-se="test"]').disabled=!!fresh.running;
+      if((fresh.last?.id!==old.last?.id || fresh.running!==old.running) && !schedChanges(a).length && !$('ac-op')?.closest('details').open) schedPermissions(fresh);
+    }
   }).catch(function(){});
 }
 function schedPoll(){ clearTimeout(SCHED.timer); SCHED.timer=setTimeout(function(){ schedLoad().then(function(){ return SCHED.open&&SCHED.page?schedRuns(SCHED.page):null; }).then(schedPoll); }, SCHED.open?8000:60000); }
@@ -6133,6 +6162,7 @@ function renderSched(){
       '<div class="bd" data-sa="page"><div><span class="nm">'+esc(s.name)+'</span><span class="wh">'+esc(s.when)+'</span></div>'+
       '<div class="ls'+cls+'">'+esc(schedLast(s))+'</div></div>'+
       '<button class="btn ghost" type="button" data-sa="run"'+(s.running?' disabled':'')+'>'+(s.running?'Running…':'Run now')+'</button>'+
+      '<button class="btn ghost" type="button" data-sa="permissions">Permissions</button>'+
       '<button class="btn ghost" type="button" data-sa="page">Results</button>'+
       '<button class="btn ghost" type="button" data-sa="edit">Edit</button>'+
       (s.proposedBy?'<div class="prop">Made by the session “'+esc(s.proposedBy)+'”. It runs only after you switch it on.</div>':'')+
@@ -6146,23 +6176,24 @@ function renderSchedPage(el, s){
     '<h2 style="margin:0;font:600 20px var(--display);color:var(--ink)">'+esc(s.name)+'</h2>'+
     '<span style="color:var(--slate)">'+esc(s.when)+(s.enabled?(s.next?' · next '+esc(schedTime(s.next)):''):' · off')+'</span><span class="sp"></span>'+
     '<button class="btn ghost" type="button" data-sa="run" data-sid="'+esc(s.id)+'"'+(s.running?' disabled':'')+'>'+(s.running?'Running…':'Run now')+'</button>'+
-    '<button class="btn ghost" type="button" data-sa="edit" data-sid="'+esc(s.id)+'">Edit</button></div>';
+    '<button class="btn ghost" type="button" data-sa="test" data-sid="'+esc(s.id)+'"'+(s.running?' disabled':'')+'>Test run</button></div>'+schedTabs('page','data-sa');
   if(SCHED.err[s.id]) h+='<div class="serr">'+esc(SCHED.err[s.id])+'</div>';
   if(!runs){ el.innerHTML=h+'<div class="sempty">Loading…</div>'; return; }
   if(!runs.length){ el.innerHTML=h+'<div class="sempty">No runs yet. '+(s.enabled?'The first one is '+(s.next?'at '+esc(schedTime(s.next)):'soon')+'.':'Switch it on, or press Run now.')+'</div>'; return; }
   h+='<div class="rpage"><div class="rlist"><div class="rh">Runs</div>'+runs.map(function(r){
     var txt=r.state==='found'||r.state==='failed'?(r.state==='failed'?'Failed: ':'')+(r.summary||''):(SCHED_WORD[r.state]||r.state);
-    return '<div class="ritem '+esc(r.state)+(r.id===sel?' sel':'')+'" data-rid="'+esc(r.id)+'"><span class="d"></span><div><b>'+esc(schedTime(r.at))+(r.why==='manual'?' · run by you':'')+'</b><span>'+esc(txt)+'</span></div></div>';
+    return '<div class="ritem '+esc(r.state)+(r.id===sel?' sel':'')+'" data-rid="'+esc(r.id)+'"><span class="d"></span><div><b>'+esc(schedTime(r.at))+(r.why==='manual'?' · run by you':r.why==='test'?' · Test run':'')+'</b><span>'+esc(txt)+'</span></div></div>';
   }).join('')+'</div>';
   var run=runs.filter(function(r){ return r.id===sel; })[0]||runs[0], det=SCHED.detail[run.id]||{};
-  h+='<div class="rview"><div class="ask"><small>What to do · '+esc(schedTime(run.at))+'</small>'+esc(s.prompt)+'</div>';
+  h+='<div class="rview"><div class="ask"><small>What to do · '+esc(schedTime(run.at))+'</small>'+esc(run.prompt||s.prompt)+'</div>';
+  h+=schedAudit(run);
   if(!run.token) h+='<div class="serr">'+esc(run.summary||'This run did not start.')+'</div>';
   else {
     var ans=String(det.last||'').replace(/\n?\s*\**\[(quiet|attention)\][^\n]*\s*$/i,'').trim();
     h+='<div class="ans">'+(det.loading?'<span class="meta">Loading the answer…</span>':ans?md(ans):'<span class="meta">'+esc(run.state==='running'?'Working on it…':run.summary||'No answer.')+'</span>')+'</div>';
     if(run.state==='failed' && run.summary) h+='<div class="serr">'+esc(run.summary)+'</div>';
-    h+='<div class="meta">'+(run.end?Math.max(1,Math.round((run.end-run.at)/1000))+' s':'')+(run.cost!=null?' · $'+Number(run.cost).toFixed(3):'')+'</div>'+
-      '<textarea data-sr="1" placeholder="Reply to this run, e.g. “answer him that I will look at 16:00”">'+esc(SCHED.reply[run.id]||'')+'</textarea>'+
+    h+='<div class="meta">'+(run.end?Math.max(1,Math.round((run.end-run.at)/1000))+' s':'')+(run.cost!=null?' · $'+Number(run.cost).toFixed(3):'')+'</div>';
+    if(run.state!=='running' && run.state!=='waiting') h+='<textarea data-sr="1" placeholder="Reply to this run, e.g. “answer him that I will look at 16:00”">'+esc(SCHED.reply[run.id]||'')+'</textarea>'+
       '<div class="racts"><button class="btn" type="button" data-sa="reply" data-tok="'+esc(run.token)+'" data-rid="'+esc(run.id)+'">Send</button>'+
       '<button class="lnk" type="button" data-sa="open" data-tok="'+esc(run.token)+'">Open the whole conversation</button></div>';
   }
@@ -6176,19 +6207,138 @@ function schedPost(url, body){
     .then(function(r){ return r.json().then(function(o){ if(!r.ok||!o.ok) throw new Error(o.error||'failed'); return o; }); });
 }
 // ---- the editor dialog
+function schedDraft(data){ return Object.assign({},data,{draft:new Set(data.ids)}); }
+function schedChanges(a){ return a.items.filter(function(p){ return a.draft.has(p.id)!==a.ids.includes(p.id); }); }
+function schedSelect(a){ a.required.forEach(function(id){ a.draft.add(id); }); }
+function schedOp(p){
+  return '<span class="schedop"><b>'+esc(p.name)+'</b><small>'+esc(p.detail)+'</small>'+(p.url?'<code>GET '+esc(p.url)+'</code>':'')+'</span>';
+}
+function schedAudit(run){
+  if(!run.used) return '';
+  return '<div class="acaudit"><details><summary>Access used · '+run.used.length+'</summary>'+run.used.map(schedOp).join('')+'</details>'+
+    (run.missing&&run.missing.length?'<b>Requested access</b>'+run.missing.map(schedOp).join('')+'<button class="btn ghost" data-sa="permissions">Review permissions</button>':'')+'</div>';
+}
+function schedTabs(active,attr){
+  return '<div class="tabs">'+[['edit','Schedule'],['permissions','Permissions'],['page','Results']].map(function(t){
+    return '<button type="button" '+attr+'="'+t[0]+'"'+(active===t[0]?' class="on" aria-current="page"':'')+'>'+t[1]+'</button>';
+  }).join('')+'</div>';
+}
+function schedOperationForm(a){
+  var keys=a.credentials||[], profiles=a.profiles||[];
+  if(!keys.length) return '<div class="acnote hint">Add a credential in Vault first.</div>';
+  return '<details class="acnote"><summary style="cursor:pointer;color:var(--iris);font-weight:600">Add Vault operation</summary>'+
+    '<div class="bd" style="padding:12px 0 0"><label class="f"><span>Operation</span><select id="ac-op">'+
+    '<option value="pods">Kubernetes pod health and restarts</option><option value="pod-metrics">Kubernetes CPU and memory</option><option value="alerts">Grafana alert count</option><option value="metric">Numeric JSON metric</option><option value="status">HTTP status and latency</option>'+
+    profiles.map(function(p){return '<option value="installed:'+esc(p.id)+'">'+esc(p.title)+' · '+esc(p.input)+'</option>';}).join('')+'</select></label>'+
+    '<label class="f"><span>Vault credential</span><select id="ac-key">'+keys.map(function(k){return '<option data-kind="'+esc(k.kind)+'" value="'+esc(k.name)+'">'+esc(k.name)+' · '+esc(k.kind)+'</option>';}).join('')+'</select></label>'+
+    '<label class="f"><span>Environment variable</span><input id="ac-var" placeholder="API_TOKEN" autocomplete="off"></label>'+
+    '<label class="f"><span>Exact HTTPS address</span><input id="ac-url" type="url" placeholder="https://metrics.example.com/summary"></label>'+
+    '<label class="f"><span id="ac-label">Namespace</span><input id="ac-scope" placeholder="default"></label>'+
+    '<div class="hint" id="ac-help"></div><button class="btn ghost" data-se="add-check">Add to draft</button></div></details>';
+}
+function schedOperationFields(reset){
+  var picker=$('ac-op'); if(!picker) return;
+  var op=picker.value, kube=op==='pods'||op==='pod-metrics', keys=$('ac-key');
+  var profile=(SCHED.access.profiles||[]).find(function(p){return op==='installed:'+p.id;});
+  var kinds=profile?[profile.input==='agent'?'file':profile.input]:kube?['file']:['env','token'];
+  Array.from(keys.options).forEach(function(o){ o.hidden=o.disabled=!kinds.includes(o.dataset.kind); });
+  if(reset){ keys.selectedIndex=Array.from(keys.options).findIndex(function(o){return !o.disabled;}); $('ac-scope').value=''; $('ac-var').value=''; }
+  var variable=!profile&&keys.selectedOptions[0]?.dataset.kind==='env';
+  $('ac-var').parentNode.style.display=variable?'':'none';
+  $('ac-url').parentNode.style.display=kube||profile?'none':'';
+  $('ac-scope').parentNode.style.display=kube||op==='metric'?'':'none';
+  $('ac-label').textContent=kube?'Namespace':'Numeric field'; $('ac-scope').placeholder=kube?'default':'service.count';
+  $('ac-help').textContent=keys.selectedIndex<0?'No compatible credential. Add a '+kinds.join(' or ')+' key in Vault.':profile?'Installed program: '+profile.id+'. Returns '+profile.fields.join(', ')+'.':kube?'Use a read-only kubeconfig with embedded credentials. Only the current context and this namespace are used. No exec plugins.':'The destination receives a Bearer token. Enter only the variable name, never the value. No redirects or raw response bodies.';
+  $('ac-body').querySelector('[data-se="add-check"]').disabled=keys.selectedIndex<0;
+}
+function schedAccessHtml(a){
+  var diff=schedChanges(a).length, n=a.required.length;
+  function group(vault){
+    var items=a.items.filter(function(p){ return !!(p.operation||p.url)===vault; });
+    var count=items.filter(function(p){ return a.draft.has(p.id); }).length;
+    return '<section class="acgroup"><header>'+(vault?'Vault access':'Tools')+'<small>'+(vault?(a.unlocked?'Unlocked':'Locked'):count+' of '+items.length+' selected')+'</small></header>'+
+      items.map(function(p){ return '<label class="acrow">'+schedOp(p)+(a.required.includes(p.id)?'<small>Required</small>':'')+'<input type="checkbox" role="switch" data-grant="'+esc(p.id)+'"'+(a.draft.has(p.id)?' checked':'')+'></label>'; }).join('')+
+      (vault?schedOperationForm(a):'')+'</section>';
+  }
+  return '<div class="bd">'+(n?'<div class="acnote warn"><strong>'+n+' permission'+(n===1?'':'s')+' missing</strong><br>The last run stopped without waiting for approval.<button class="lnk" data-se="review">Review requested access →</button></div>':
+    '<div class="acnote">'+(a.saved?'Permissions saved. ':'')+'Use Test run to find missing access. Additional integration tools appear here when requested.</div>')+
+    group(true)+group(false)+'<span class="hint">Runs can always maintain STATE.md, find tools and list Vault metadata. New permissions apply only to this schedule.</span><div class="serr" id="ac-err" role="alert"></div></div>'+
+    '<div class="ft acfoot"><span class="hint">'+(diff?diff+' unsaved change'+(diff===1?'':'s'):a.ids.length+' allowed')+'</span><span class="sp"></span><button class="btn ghost" data-se="discard"'+(diff?'':' disabled')+'>Discard</button><button class="btn" data-se="grant"'+(diff?'':' disabled')+'>Save permissions</button></div>';
+}
+function schedReview(title, text, body, action, accept){
+  var d=document.createElement('dialog'); d.id='schedreview'; d.setAttribute('aria-label',title);
+  d.innerHTML='<h3>'+esc(title)+'</h3><p>'+esc(text)+'</p>'+body+'<footer><button class="btn ghost" autofocus>Cancel</button><button class="btn">'+esc(action)+'</button></footer>';
+  document.body.appendChild(d);
+  d.querySelector('.ghost').onclick=function(){ d.close(); };
+  d.querySelector('footer button:last-child').onclick=function(){ d.close(); accept(); };
+  d.onclose=function(){ d.remove(); }; d.showModal();
+}
+function schedShowAccess(){ $('ac-body').innerHTML=schedAccessHtml(SCHED.access); schedOperationFields(true); }
+function schedPermissions(s){
+  SCHED.edit=s; SCHED.access=null;
+  $('scheddlgbox').innerHTML='<div class="hd"><h3>'+esc(s.name)+'</h3><button class="btn ghost" data-se="test" disabled>Test run</button><button class="iconbtn" data-se="close" aria-label="Close">✕</button></div>'+schedTabs('permissions','data-se')+'<div id="ac-body"><div class="bd">Loading permissions…</div></div>';
+  $('scheddlg').classList.add('on'); $('scheddlg').scrollTop=0;
+  var target=$('ac-body');
+  fetch('auto/permissions?id='+encodeURIComponent(s.id),{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(o){
+    if(target!==$('ac-body')) return;
+    if(!o.ok || o.prompt!==s.prompt) throw new Error(o.error||'Schedule changed. Close and reopen it.');
+    SCHED.access=schedDraft(o); schedShowAccess(); $('scheddlgbox').querySelector('[data-se="test"]').disabled=!!s.running;
+  }).catch(function(e){ target.textContent=e.message; });
+}
+function schedAccessAction(action){
+  var a=SCHED.access, s=SCHED.edit, test=action==='test';
+  if(action==='add-check'){
+    function field(id){ var el=$(id); return el.parentNode.style.display==='none'?'':el.value.trim(); }
+    var spec={id:s.id,key:$('ac-key').value,operation:$('ac-op').value,url:field('ac-url'),scope:field('ac-scope'),variable:field('ac-var')};
+    schedPost('auto/check-preview',spec).then(function(o){
+      if(SCHED.access!==a || a.busy || $('schedreview')) return;
+      if(!a.items.some(function(p){return p.id===o.item.id;})) a.items.push(Object.assign({added:true},o.item));
+      a.draft.add(o.item.id); a.saved=false; schedShowAccess();
+    }).catch(function(e){ if(SCHED.access===a) $('ac-err').textContent=e.message; }); return;
+  }
+  if(action==='discard'){ a.draft=new Set(a.ids); a.items=a.items.filter(function(p){return !p.added;}); schedShowAccess(); return; }
+  var selecting=action==='review';
+  var items=selecting?a.items.filter(function(p){return a.required.includes(p.id);}):schedChanges(a);
+  var body=items.map(function(p){ return '<div class="acrow"><b>'+(selecting||a.draft.has(p.id)?'Allow':'Revoke')+'</b>'+schedOp(p)+'</div>'; }).join('');
+  if(selecting){ schedReview('Review requested access','Selecting these operations does not grant access yet.',body,'Select requested',function(){ schedSelect(a); schedShowAccess(); }); return; }
+  var save=items.length>0;
+  var label=test?(save?'Save and test':'Test run'):'Save permissions';
+  schedReview(label+'?',(save?'Changes apply to “'+s.name+'” only. Revoking stops future calls, not actions already sent. ':'')+
+    (test?'This is a real run. It may update memory and use approved tools, including external writes.':'') ,
+    '<p><b>Prompt</b><br>'+esc(a.prompt)+'</p>'+body,label,function(){
+      if(SCHED.access!==a||a.busy) return;
+      a.busy=true; $('scheddlgbox').querySelectorAll('button,input').forEach(function(x){ x.disabled=true; });
+      var checks=a.items.filter(function(p){return p.added&&a.draft.has(p.id);}).map(function(p){return {key:p.key,url:p.url,operation:p.operation,scope:p.scope,variable:p.variable};});
+      var req=save?schedPost('auto/permissions',{id:s.id,revision:a.revision,ids:Array.from(a.draft),checks:checks}):Promise.resolve(a);
+      var saved=null;
+      req.then(function(o){
+        if(save) saved=o;
+        if(test) return schedPost('auto/run',{id:s.id,test:true,revision:o.revision}).then(function(r){
+          SCHED.sel[s.id]=r.run.id; schedCloseDlg(); openSched(s.id);
+        });
+      }).then(function(){ finish(''); },function(e){ finish(e.message); });
+      function finish(error){
+        if(SCHED.access!==a) return;
+        a.busy=false;
+        if(saved){ SCHED.access=schedDraft(saved); SCHED.access.saved=true; s.revision=saved.revision; }
+        schedShowAccess(); $('ac-err').textContent=error;
+        $('scheddlgbox').querySelectorAll('.hd button,.tabs button').forEach(function(x){ x.disabled=x.dataset.se==='test'&&!!schedById(s.id)?.running; });
+      }
+    });
+}
 function schedEdit(s){
   var o=s?Object.assign({}, s):{name:'', prompt:'', kind:'minutes', every:15, from:'', to:'', weekdays:false, at:'09:00', model:'', enabled:true};
-  SCHED.edit=o;
+  SCHED.edit=o; SCHED.access=null;
   var every=(SCHED.data&&SCHED.data.every)||[15,20,30,60,120,240];
   var opts=every.map(function(n){ return '<option value="m'+n+'"'+(o.kind==='minutes'&&o.every===n?' selected':'')+'>'+(n%60?'every '+n+' min':n===60?'every hour':'every '+(n/60)+' h')+'</option>'; }).join('')+
     '<option value="daily"'+(o.kind==='daily'?' selected':'')+'>every day at</option><option value="weekdays"'+(o.kind==='weekdays'?' selected':'')+'>weekdays at</option>';
   var mods='<option value="">Default model</option>';
   if(MODELS && MODELS.providers) MODELS.providers.forEach(function(p){ if(!p.connected||!p.models.length) return;
     mods+='<optgroup label="'+esc(p.label)+'">'+p.models.map(function(m){ var r=p.id+'/'+m.id; return '<option value="'+esc(r)+'"'+(o.model===r?' selected':'')+'>'+esc(m.label||m.id)+'</option>'; }).join('')+'</optgroup>'; });
-  $('scheddlgbox').innerHTML='<div class="hd"><h3>'+(s?'Edit schedule':'New schedule')+'</h3><span style="flex:1"></span><button class="iconbtn" type="button" data-se="close" aria-label="Close">✕</button></div>'+
+  $('scheddlgbox').innerHTML='<div class="hd"><h3>'+(s?'Edit schedule':'New schedule')+'</h3><span style="flex:1"></span><button class="iconbtn" type="button" data-se="close" aria-label="Close">✕</button></div>'+(s?schedTabs('edit','data-se'):'')+
     '<div class="bd"><label class="f"><span>Name</span><input id="se-name" value="'+esc(o.name)+'" placeholder="Monitoring"></label>'+
     '<label class="f"><span>What to do</span><textarea id="se-prompt" placeholder="Check new Slack mentions and DMs, meetings in the next 11 minutes and new GitHub PR notifications. Tell me only what is new.">'+esc(o.prompt)+'</textarea>'+
-    '<span class="hint" style="font-weight:400">Each run is a new session in /workspace/automations/&lt;name&gt;; it keeps what to remember in STATE.md there.</span></label>'+
+    '<span class="hint" style="font-weight:400">Each run is a new session in /workspace/automations/&lt;name&gt;; it keeps what to remember in STATE.md there. Changing the prompt resets permissions. Changing the frequency does not.</span></label>'+
     '<div class="f"><span>When</span><div class="when"><select id="se-kind" aria-label="How often">'+opts+'</select>'+
       '<span id="se-mins" class="when"><span>from</span><input id="se-from" type="text" value="'+esc(o.from||'')+'" placeholder="8:00" aria-label="From"><span>to</span><input id="se-to" type="text" value="'+esc(o.to||'')+'" placeholder="21:00" aria-label="To">'+
       '<label style="display:flex;align-items:center;gap:6px"><input id="se-wd" type="checkbox"'+(o.weekdays?' checked':'')+'> weekdays only</label></span>'+
@@ -6208,17 +6358,38 @@ function schedForm(){
   if(!o.id) o.enabled=true;
   return o;
 }
-function schedCloseDlg(){ $('scheddlg').classList.remove('on'); SCHED.edit=null; }
-$('scheddlg').addEventListener('change', function(e){ if(e.target.id==='se-kind') schedKindUi(); });
-$('scheddlg').addEventListener('keydown', function(e){ if(e.key==='Escape'){ e.preventDefault(); schedCloseDlg(); } });
+function schedCloseDlg(){ $('scheddlg').classList.remove('on'); SCHED.edit=null; SCHED.access=null; }
+$('scheddlg').addEventListener('change', function(e){ if(e.target.id==='se-kind') schedKindUi();
+  if(e.target.id==='ac-op'||e.target.id==='ac-key') schedOperationFields(e.target.id==='ac-op');
+  var id=e.target.dataset.grant, a=SCHED.access;
+  if(id && a){
+    if(e.target.checked) a.draft.add(id); else a.draft.delete(id);
+    a.saved=false; schedShowAccess();
+    Array.from($('ac-body').querySelectorAll('[data-grant]')).find(function(x){return x.dataset.grant===id;}).focus({preventScroll:true});
+  } });
+$('scheddlg').addEventListener('keydown', function(e){ if(e.key==='Escape' && !(SCHED.access&&SCHED.access.busy)){ e.preventDefault(); schedCloseDlg(); } });
 $('scheddlg').addEventListener('click', function(e){
+  if(SCHED.access&&SCHED.access.busy) return;
   if(e.target===$('scheddlg')){ schedCloseDlg(); return; }
   var b=e.target.closest('[data-se]'); if(!b) return; var a=b.dataset.se;
   if(a==='close'){ schedCloseDlg(); return; }
+  if(['review','discard','grant','test','add-check'].includes(a)){ schedAccessAction(a); return; }
+  if(['permissions','edit','page'].includes(a)){
+    var cur=SCHED.edit;
+    if((a==='permissions')===!!$('ac-body') && a!=='page') return;
+    if(SCHED.access&&schedChanges(SCHED.access).length&&!confirm('Discard unsaved permissions?')) return;
+    if($('se-prompt')&&Object.entries(schedForm()).some(function(pair){ return cur[pair[0]]!==pair[1]; })&&!confirm('Discard unsaved schedule changes?')) return;
+    if(a==='permissions') schedPermissions(cur);
+    else if(a==='edit') (MODELS?Promise.resolve():loadModels().catch(function(){})).then(function(){ schedEdit(cur); });
+    else { schedCloseDlg(); openSched(cur.id); }
+    return;
+  }
   if(a==='delete'){ var id=SCHED.edit.id; if(!confirm('Delete the schedule “'+SCHED.edit.name+'”? Its past runs stay in your sessions.')) return;
     schedPost('auto/remove', {id:id}).then(function(){ schedCloseDlg(); if(SCHED.page===id) SCHED.page=null; return schedLoad(); }).catch(function(er){ $('se-err').textContent=er.message; }); return; }
+  var form=schedForm();
+  if(form.id&&form.prompt.trim()!==SCHED.edit.prompt&&!confirm('Reset permissions? Saving this new prompt removes every approval for this schedule.')) return;
   b.disabled=true;
-  schedPost('auto/save', schedForm()).then(function(o){
+  schedPost('auto/save', form).then(function(o){
     var id=o.schedule.id; schedCloseDlg();
     if(a==='saverun') return schedPost('auto/run', {id:id}).then(function(){ openSched(id); });
     return schedLoad();
@@ -6234,6 +6405,12 @@ $('schedbody').addEventListener('click', function(e){
   if(a==='new'){ (MODELS?Promise.resolve():loadModels().catch(function(){})).then(function(){ schedEdit(null); }); return; }
   if(a==='back'){ SCHED.page=null; renderSched(); return; }
   if(a==='page'){ SCHED.page=id; renderSched(); schedRuns(id); return; }
+  if(a==='permissions'){ schedPermissions(schedById(id)); return; }
+  if(a==='test'){
+    if(!confirm('Start a real test run? It may update memory and perform approved external actions.')) return;
+    b.disabled=true;
+    schedPost('auto/run',{id:id,test:true,revision:schedById(id).revision}).then(function(o){ SCHED.sel[id]=o.run.id; openSched(id); }).catch(function(er){ SCHED.err[id]=er.message; renderSched(); }); return;
+  }
   if(a==='edit'){ var s=schedById(id); (MODELS?Promise.resolve():loadModels().catch(function(){})).then(function(){ schedEdit(s); }); return; }
   if(a==='open'){ closeSched(true); openSession(b.dataset.tok); return; }
   if(a==='reply'){ var t=(SCHED.reply[b.dataset.rid]||'').trim(); if(!t) return;
@@ -7531,6 +7708,11 @@ function vreqRender(){
   if(box.dataset.id===rq.id && $('vreq').classList.contains('on')) return;
   box.dataset.id=rq.id;
   var lockHtml=VST.unlocked?'':'<p>The Vault is locked: its password first.</p><div class="vf">'+vpw('vrp','Vault password')+'</div>';
+  if(rq.type==='operation'){
+    box.innerHTML='<h3>Run a Vault operation?</h3><div class="vreqk"><b>'+esc(rq.title||rq.session)+'</b><p>'+esc(rq.reason)+'</p><strong style="overflow-wrap:anywhere">'+esc(rq.command)+'</strong><p>Check the credential and destination. Only the requested summary is returned.</p></div>'+lockHtml+
+      '<div class="vbt"><span class="err" id="vrerr"></span><button class="btn ghost" data-r="deny">Deny</button><button class="btn" data-r="once">Run once</button></div>';
+    $('vreq').classList.add('on'); return;
+  }
   if(rq.type==='run'){
     box.innerHTML='<h3 style="margin-top:0;font:700 18px var(--display)">🔐 A session wants to run a command with keys</h3>'+
       '<div class="vreqk"><div><b>'+esc(rq.title||rq.session)+'</b> · keys: <b>'+esc((rq.keys||[]).join(', '))+'</b></div>'+

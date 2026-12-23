@@ -391,6 +391,21 @@ class Chat {
       stderr: (d) => log(this.name, String(d).trim()),
     };
     try { fs.mkdirSync(UPLOADS, { recursive: true }); } catch (_) {}
+    if (this.scheduleAccess) {
+      // Capture this run, not the mutable chat. Late SDK calls must not inherit an
+      // interactive follow-up's permissions, or use browser settings as a fallback.
+      const policy = this.scheduleAccess;
+      const gate = input => this.scheduleGuard(input, policy);
+      options.hooks.PreToolUse = [{ onFailure: 'block', hooks: [async input => gate(input)] }];
+      options.canUseTool = async (tool, input) => this.scheduleDecision(tool, input, policy);
+      const z = require(path.join(MODULES, 'zod'));
+      const check = sdk.tool('vault_check', 'Run one scheduled Vault operation. Use the approved key and exact scope. For pods or pod-metrics, scope is one namespace and no URL. For status, alerts or metric use an exact HTTPS URL, scope is the numeric field for metric; variable selects one env entry.',
+        { key: z.string(), operation: z.string().optional(), scope: z.string().optional(), variable: z.string().optional(), url: z.string().optional() }, async args => {
+          const result = await policy.check(args);
+          return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+        });
+      options.mcpServers = { schedule: sdk.createSdkMcpServer({ name: 'schedule', tools: [check] }) };
+    }
     if (this.cid) options.resume = this.cid;
     if (this.desiredMode) options.permissionMode = this.desiredMode;   // picked before the first message
     if (sel) options.model = sel.model;
@@ -410,6 +425,7 @@ class Chat {
       log(this.name, 'query failed:', e && e.message);
       this.emit({ ev: 'error', text: String((e && e.message) || e) });
     }
+    this.scheduleAccess?.close(); this.scheduleAccess = null;
     this.q = null; this.input = null; this.turn = []; this.onScheduleBlock = null;
     if (this.wire) { this.wire.finish({ cid: this.cid, token: this.token }); this.wire = null; }
     for (const [id, p] of this.perms) { p.resolve({ behavior: 'deny', message: 'session stopped' }); this.emit({ ev: 'perm_done', id }); }
@@ -448,6 +464,7 @@ class Chat {
     }
     this.trackAgent(m);
     if (m.type === 'result') {
+      if (this.scheduleAccess) { this.scheduleAccess.close(); this.scheduleFinished = true; }
       this.onScheduleBlock = null;  // a reply from Results is an interactive follow-up
       // a name picked when the session was opened (New session dialog): written like /rename once
       // the transcript exists, so Claude's own generated title does not replace it
@@ -605,7 +622,19 @@ class Chat {
     throw new Error('unknown stats: ' + kind);
   }
   // Vault tools have their own owner prompt, separate from canUseTool. Stop before it opens.
-  scheduleGuard(input) {
+  scheduleDecision(tool, input, policy) {
+    const allowed = this.scheduleGuard({ tool_name: tool, tool_input: input }, policy).hookSpecificOutput?.permissionDecision === 'allow';
+    return allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Stop and report missing scheduled access.' };
+  }
+  scheduleGuard(input, policy = this.scheduleAccess) {
+    if (policy) {
+      const tool = String(input?.tool_name || '');
+      const protectedFile = !guard || guard.decide(input);
+      if (protectedFile) this.onScheduleBlock?.(tool);
+      const allowed = !protectedFile && policy.allow(tool, input.tool_input);
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: allowed ? 'allow' : 'deny',
+        permissionDecisionReason: allowed ? 'Scheduled access' : 'Stop and report missing scheduled access.' } };
+    }
     const match = /^mcp__claude-box__(vault_request|vault_run)$/.exec(input?.tool_name);
     if (!this.onScheduleBlock || !match) return {};
     this.onScheduleBlock(match[1]);
@@ -613,6 +642,7 @@ class Chat {
       permissionDecisionReason: 'Vault approval requires an interactive session. Stop and report the missing access.' } };
   }
   askPermission(tool, input, o) {
+    if (this.scheduleAccess) return Promise.resolve(this.scheduleDecision(tool, input, this.scheduleAccess));
     // the box's own artifact panel only shows a file Claude already wrote: no question for that
     if (tool === 'mcp__claude-box__show_artifact') return Promise.resolve({ behavior: 'allow', updatedInput: input });
     if (this.onScheduleBlock) {
@@ -654,7 +684,12 @@ class Chat {
     }
     p.done();
   }
-  async send(text, files, interactive = false) {
+  async send(text, files, interactive = false, schedule = null) {
+    if (this.scheduleAccess && schedule !== this.scheduleAccess) {
+      if (!this.scheduleFinished) throw new Error('Wait for this scheduled run to finish.');
+      await this.stop();
+      if (this.q) throw new Error('The scheduled run is still closing.');
+    }
     const saved = files && files.length ? saveUploads(files) : [];
     if (!this.titled && !this.pendingTitle) {
       this.pendingTitle = (text.replace(/\s+/g, ' ').trim() || (saved[0] && saved[0].name) || '').slice(0, 80);
@@ -1457,7 +1492,10 @@ async function apiNew(o) {
   if (!prompt) throw new Error('prompt is required');
   const chat = await chatFor({ cwd: o.cwd });
   // Only an in-process schedule can supply a callback, never a JSON API client.
-  if (typeof o.onScheduleBlock === 'function') chat.onScheduleBlock = o.onScheduleBlock;
+  if (typeof o.onScheduleBlock === 'function') {
+    chat.onScheduleBlock = o.onScheduleBlock;
+    chat.scheduleAccess = o.scheduleAccess;
+  }
   if (o.mode) await chat.setMode(String(o.mode));
   // "provider/model" (web-models.js); one that is not connected leaves the default
   if (o.model) { try { await chat.setModel(String(o.model)); } catch (e) { log('apiNew model', e.message); } }
@@ -1469,7 +1507,7 @@ async function apiNew(o) {
     from = '[This session was started by the session "' + ((fr && (fr.title || fr.name)) || o.from) + '" through claude-box. ' +
       'To report back to it, use the box_send tool with session "' + ((fr && fr.token) || o.from) + '".]\n\n';
   }
-  await chat.send(from + prompt);
+  await chat.send(from + prompt, null, false, chat.scheduleAccess);
   for (let i = 0; i < 300 && !chat.token; i++) await new Promise((r) => setTimeout(r, 100));   // init -> registry
   if (!chat.token) throw new Error('session did not start in 30s');
   return { token: chat.token, cid: chat.cid, cwd: chat.cwd };

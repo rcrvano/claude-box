@@ -142,7 +142,7 @@ let auto = null;      // schedules: prompts that run on their own, a new session
 try {
   auto = require(process.env.WEB_AUTO_MODULE || './web-auto.js');
   if (chat && chat.apiNew) {
-    auto.init({ apiNew: chat.apiNew, apiStatus: chat.apiStatus, stop: chat.stopByToken });
+    auto.init({ apiNew: chat.apiNew, apiStatus: chat.apiStatus, stop: chat.stopByToken, vault });
   }
 } catch (e) { console.error('schedules disabled:', e.message); auto = null; }
 let review = null;    // PR review: other people's PRs reviewed automatically, a new session per review (web-review.js)
@@ -762,6 +762,12 @@ const handler = (req, res) => {
     if (path === '/chat/api/vault/request' && req.method === 'POST') {
       readJson(req, 16 << 10, (o) => {
         vault.request(o).then((r) => json(res, 200, Object.assign({ ok: false }, r)), (e) => json(res, 400, { ok: false, error: String(e.message || e) }));
+      });
+      return;
+    }
+    if (path === '/chat/api/vault/operation' && req.method === 'POST') {
+      readJson(req, 16 << 10, (o) => {
+        vault.operation(o).then(r => json(res, 200, r), e => json(res, 400, { ok: false, error: e.message }));
       });
       return;
     }

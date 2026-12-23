@@ -181,9 +181,59 @@ is a new session in the schedule's folder `/workspace/automations/<name>/`, so n
 run: what a run must remember for the next one it keeps in `STATE.md` there. A run ends with `[quiet]` (nothing
 for you) or `[attention] …`. Scheduled sessions stay out of Active and the sidebar, even when opened.
 Findings can still appear in the Inbox. **Schedules → Results** lists the runs, their answers and any errors;
-you can reply to a run or open the whole conversation. Runs are unattended: if a tool needs interactive
-approval, a Vault grant or an answer from you, the run fails with a reason instead of waiting. No access
-is granted automatically. The next scheduled run can still start. One run of a schedule at a time, at
+you can reply to a run or open the whole conversation. Runs are unattended: missing access or a question
+stops the run instead of leaving it waiting. The next scheduled run can still start.
+
+**Schedules → Permissions**: use **Test run** to discover missing access. This is a real run, even for a
+paused schedule: approved actions can make changes and update `STATE.md`. Review the requested operations,
+select them, then **Save permissions** and confirm. Repeat if a later step needs more. Results shows the
+operations authorized during each run. Grants belong to one schedule, survive restarts and reset on prompt
+changes, not timing changes. Turning a permission off and saving blocks subsequent calls, not work already sent.
+
+- By default a run can maintain `STATE.md`, discover tools and list Vault metadata. Approve other workspace
+  reads separately. Shell commands, Vault file requests and subagents are not available to unattended runs.
+- Integration permissions cover one named MCP tool **with any arguments**, not just a channel or repository.
+  Browser access is separate from Settings and allows actions across signed-in sites, not unsafe scripts.
+- **Add Vault operation** binds one key, operation and scope. Test and scheduled runs use `vault_check`;
+  an interactive chat can request the same checks with `vault_operation`, with separate one-time approval.
+  A locked Vault stops a scheduled check. Replacing the key invalidates the grant. No Vault value is put
+  into the chat process's environment. Legacy `vault_run` remains a separate interactive shell approval.
+
+**Kubernetes:** store a self-contained kubeconfig as a run-only **File** in Vault. Pick **Kubernetes pod
+health and restarts** or **Kubernetes CPU and memory**, select that file and enter one namespace. Approve
+both operations for both kinds of data. Use a dedicated read-only identity that can list `pods` and, for
+usage, `pods.metrics.k8s.io` there. The worker uses the current context's HTTPS API with an embedded token
+or embedded client certificate and key, and an optional embedded CA. It does not write a kubeconfig,
+run credential plugins, follow external file references or disable TLS verification. The model gets pod
+names, phases, readiness and restart counts or per-container usage, not raw Kubernetes objects. YAML
+requires the updated image; JSON kubeconfigs work without the YAML package.
+
+**HTTP:** choose a Token or one named variable from a Vault Env entry. Verify the exact HTTPS destination:
+that server receives the selected value as Bearer authorization. No query strings, redirects or raw bodies.
+Choose status/latency, a numeric JSON path such as `service.count`, or counts from a Grafana alert array
+(entries whose `state` is `alerting`). Use a read-only token. URLs, field names, namespaces and credential
+names are reviewable metadata, so never put secrets in them.
+
+**Other tools:** an administrator can provision trusted, fixed operations inside the Linux image. Install a
+self-contained executable `/etc/claude-box/vault-operations/<id>` and a sibling `<id>.json` descriptor,
+root-owned and not writable by group/others (including parent directories). Example descriptor:
+`{"title":"Queue depth","input":"env","variables":["BROKER"],"fields":["depth"]}`. The executable runs
+without arguments or a shell, with a fresh environment, and must print one JSON object such as `{"depth":7}`.
+Only the listed finite numeric fields are returned. Changing the program or descriptor requires reapproval.
+Each profile consumes one Vault entry:
+
+- `env`: listed variables only, prefixed with `CB_INPUT_`; `token`: `CB_INPUT_TOKEN`.
+- `file`: `CB_INPUT_FILE` points to a private temporary file on `/dev/shm` (verified tmpfs, no disk fallback).
+- `agent`: a File containing an unencrypted SSH private key is loaded over stdin into a dedicated short-lived
+  SSH agent. The executable gets its socket, not the key. Pin the host and restrict the remote account and
+  command in the installed integration. No general-purpose SSH shell is provided.
+
+Profiles are trusted code, not an OS sandbox. Do not install user-writable programs, source workspace files,
+spawn daemons or log credentials. Processes in the same box may share a UID. The runner removes temporary
+files on completion or timeout; a hard crash can leave tmpfs data until the container is destroyed. For
+strict memory-only deployments also account for swap, core dumps and application caches.
+
+One run of a schedule at a time, at
 most two at once, a run is stopped after 15 minutes, and a slot missed while the box was off runs once when it
 is back (a daily one only if less than 6 hours late). Times are the host's (`HOST_TZ`). A session can make one
 with the `schedule_create` tool ("check this every 15 minutes"), but it starts switched off until you turn it on.

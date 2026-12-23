@@ -122,6 +122,15 @@ const TOOLS = [{
     required: ['name', 'reason'],
   },
 }, {
+  name: 'vault_operation',
+  description: 'Request one owner-approved read-only Vault operation. For pods or pod-metrics use a kubeconfig file key and one namespace as scope. For HTTPS status, alerts or metric use a token or one named env variable, the exact URL and (for metric) a numeric JSON field as scope. Never include credential values.',
+  inputSchema: {
+    type: 'object', additionalProperties: false,
+    properties: { key: { type: 'string' }, operation: { type: 'string', description: 'pods, pod-metrics, status, alerts, metric, or installed:ID from vault_list' },
+      scope: { type: 'string' }, url: { type: 'string' }, variable: { type: 'string' }, reason: { type: 'string' } },
+    required: ['key','operation','reason'],
+  },
+}, {
   name: 'vault_run',
   description: 'Run a shell command with keys from the Vault in its environment, without the values ever reaching ' +
     'you: the user sees the exact command in the web UI and allows it (once, or this same command for the session) or ' +
@@ -285,11 +294,16 @@ async function vaultCall(name, args) {
   if (name === 'vault_list') {
     const o = await api('POST', '/chat/api/vault/catalog', {});
     if (!o.keys || !o.keys.length) return 'The Vault has no keys yet. The user adds them in the web UI (🔐 Vault in the sidebar).';
-    return (o.unlocked ? '' : 'The Vault is locked right now: a request will wait until the user unlocks it.\n') +
+    return (o.operations || []).map(p => `installed:${p.id} — ${p.title} (${p.input})\n`).join('') + (o.unlocked ? '' : 'The Vault is locked right now: a request will wait until the user unlocks it.\n') +
       o.keys.map((k) => '- ' + k.name + ' [' + k.kind + (k.envName ? ' ' + k.envName : '') + ']' + (k.project ? ' (' + k.project + ')' : '') +
         (k.description ? ': ' + k.description.replace(/\s+/g, ' ') : '') + (k.runOnly ? ' — run only: use vault_run' : k.defaultPath ? ' — usually goes to ' + k.defaultPath : '')).join('\n');
   }
   const a = args || {};
+  if (name === 'vault_operation') {
+    const o = await api('POST', '/chat/api/vault/operation', { ...a, session: process.env.CB_SESSION || '' }, 11 * 60 * 1000);
+    if (!o.ok) throw new Error(o.error || 'not allowed');
+    return JSON.stringify(o.result);
+  }
   if (name === 'vault_run') {
     const secs = Math.min(1800, Math.max(10, Number(a.timeout) || 600));
     const o = await api('POST', '/chat/api/vault/run', { session: process.env.CB_SESSION || '', keys: a.keys, command: a.command,
@@ -339,7 +353,7 @@ function handle(msg) {
         (e) => reply(id, { content: [{ type: 'text', text: 'claude-box: ' + e.message }], isError: true }));
       return;
     }
-    if (name === 'vault_list' || name === 'vault_request' || name === 'vault_run') {
+    if (name === 'vault_list' || name === 'vault_request' || name === 'vault_run' || name === 'vault_operation') {
       vaultCall(name, params.arguments).then((text) => reply(id, { content: [{ type: 'text', text }] }),
         (e) => reply(id, { content: [{ type: 'text', text: 'Vault: ' + e.message }], isError: true }));
       return;

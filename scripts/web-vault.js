@@ -160,7 +160,7 @@ function log() { return logRead().slice().reverse(); }
 // ---------- sessions: the catalog and a request ----------
 function catalog() {
   const s = readStore();
-  return { unlocked: !!key, keys: s ? s.items.map((it) => ({ name: it.name, kind: it.kind, description: it.description || '',
+  return { unlocked: !!key, operations: profiles.list().map(({id,title,input}) => ({ id, title, input })), keys: s ? s.items.map((it) => ({ name: it.name, kind: it.kind, description: it.description || '',
     project: it.project || '', defaultPath: it.target || '', envName: it.envName || '', runOnly: !!it.runOnly })) : [] };
 }
 function find(name) {
@@ -358,10 +358,61 @@ async function run(o) {
   return go(answer);
 }
 
+// Both paths resolve the approved operation again at dispatch. Interactive calls never
+// inherit schedule grants, even when they share a folder or a session identifier.
+const operations = require('./vault-operations');
+const profiles = require('./vault-profiles');
+function scheduleOperation(spec, item = typeof spec?.key === 'string' && find(spec.key)) {
+  if (!item) return null;
+  if (typeof spec.operation === 'string' && spec.operation.startsWith('installed:')) {
+    return profiles.describe(profiles.load(spec.operation.slice(10)),item,spec);
+  }
+  return operations.describe(item, spec);
+}
+async function scheduleCheck(op, signal) {
+  need();
+  const item = find(op.key), checked = scheduleOperation(op, item);
+  if (!checked || checked.id !== op.id) throw new Error('Vault operation changed');
+  let value = open(key, item.box, item.id);
+  if (checked.operation.startsWith('installed:')) {
+    return profiles.execute(checked, item, item.kind === 'env' ? parseEnv(value) : value, signal);
+  }
+  if (item.kind === 'env') {
+    const entries = parseEnv(value);
+    if (!Object.hasOwn(entries, checked.variable)) throw new Error('Missing Vault variable');
+    value = entries[checked.variable];
+  }
+  if (!value) throw new Error('Missing Vault credential');
+  if (checked.operation !== 'status') return operations.execute(checked, value, signal);
+  const started = Date.now(), timeout = AbortSignal.timeout(15000);
+  const response = await fetch(checked.url, { method: 'GET', redirect: 'manual', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: { Authorization: 'Bearer ' + value } });
+  const result = { status: response.status, elapsedMs: Date.now() - started };
+  await response.body?.cancel();
+  return result;
+}
+
+async function operation(o) {
+  const op = scheduleOperation(o), session = String(o?.session || '').trim();
+  if (!session || !op) throw new Error('Invalid Vault operation');
+  const title = resolveTitle(session), command = [op.name, op.detail, op.url].filter(Boolean).join(' · ');
+  const r = { id: crypto.randomUUID(), type: 'operation', item: { name: op.key }, session, title, command,
+    reason: String(o.reason || '').slice(0, 500), keys: [op.key], at: Date.now() };
+  const decision = await new Promise(resolve => {
+    r.resolve = resolve; pending.set(r.id, r); r.timer = setTimeout(() => resolve('timeout'), WAIT_MS);
+  });
+  clearTimeout(r.timer); pending.delete(r.id);
+  logAdd({session,title,key:op.key,command,decision});
+  if (decision !== 'once') return {ok:false,error:'Vault operation not approved'};
+  try { return { ok:true, result:await scheduleCheck(op) }; }
+  catch (_) { throw new Error('Vault operation failed. Check the credential, scope and service.'); }
+}
+
 // the owner's answer to a pending request: once | session | deny (a run: session = this command)
 function decide(id, how) {
   const r = pending.get(String(id || ''));
   if (!r) throw new Error('no such request (answered or timed out)');
+  if (r.type === 'operation' && how === 'session') throw new Error('Operations require one-time confirmation');
   if (!['once', 'session', 'deny'].includes(how)) throw new Error('once, session or deny');
   if (how !== 'deny') need();
   r.resolve(how);
@@ -371,4 +422,4 @@ function decide(id, how) {
 function init(o) { if (o && typeof o.title === 'function') resolveTitle = o.title; }
 function _reset() { key = null; pending.clear(); grants.clear(); runGrants.clear(); }
 
-module.exports = { init, state, setup, unlock, lock, put, reveal, remove, revoke, log, catalog, request, run, decide, mask, parseEnv, _reset, FILE, WRITTEN };
+module.exports = { init, operation, scheduleOperation, scheduleCheck, state, setup, unlock, lock, put, reveal, remove, revoke, log, catalog, request, run, decide, mask, parseEnv, _reset, FILE, WRITTEN };

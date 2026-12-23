@@ -81,7 +81,7 @@ ARG WS_VERSION=8.18.0
 RUN mkdir -p /opt/claude-web-chat && cd /opt/claude-web-chat \
  && echo '{"name":"claude-web-chat","private":true}' > package.json \
  && npm install --omit=dev --no-audit --no-fund \
-      "@anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION}" "ws@${WS_VERSION}" "socks@2.8.7" \
+      "@anthropic-ai/claude-agent-sdk@${CLAUDE_AGENT_SDK_VERSION}" "ws@${WS_VERSION}" "socks@2.8.7" "yaml@2.8.3" \
  && npm cache clean --force
 
 # The built-in browser for the Browser tab — only when built by `./claude-box --browser` (BROWSER=1):
