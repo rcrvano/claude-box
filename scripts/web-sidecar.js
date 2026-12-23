@@ -429,6 +429,7 @@ const handler = (req, res) => {
           if (!o) throw new Error('Invalid settings.');
           if (path === '/proxies') {
             if (o.act === 'check') await proxies.check(o.id);
+            else if (o.act === 'test') { json(res, 200, await proxies.testDraft(o.profile || {})); return; }
             else {
               if (o.act === 'save') proxies.save(o.profile || {});
               else if (o.act === 'remove') proxies.remove(o.id);

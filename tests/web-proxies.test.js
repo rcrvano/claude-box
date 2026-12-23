@@ -117,6 +117,21 @@ test('a self-signed proxy certificate can be pinned in one click', { skip: requi
   socket.destroy();
 });
 
+test('testing a draft uses the stored password when the field is blank', async t => {
+  const srv = http.createServer();
+  let sawAuth = false;
+  srv.on('connect', (req, socket) => { sawAuth = !!req.headers['proxy-authorization']; socket.end('HTTP/1.1 407 Authentication Required\r\n\r\n'); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const id = proxies.save({ name: 'Draft407', type: 'http', host: '127.0.0.1', port: srv.address().port, username: 'user', password: 'stored-secret' });
+  t.after(() => proxies.remove(id));
+  const verdict = await proxies.testDraft({ id, type: 'http', host: '127.0.0.1', port: srv.address().port, username: 'user', password: '' });
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.error, /authentication/i);
+  assert.equal(sawAuth, true, 'the stored password was used for the blank field');
+  await assert.rejects(proxies.testDraft({ type: 'http', host: '127.0.0.1' }), /host and port/);
+});
+
 test('a refused CONNECT does not fall back to the destination', async t => {
   const srv = http.createServer();
   srv.on('connect', (_, socket) => socket.end('HTTP/1.1 407 Authentication Required\r\n\r\n'));

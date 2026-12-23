@@ -226,5 +226,36 @@ async function trust(id) {
   persist({ ...data(), profiles: data().profiles.map(x => x.id === id ? { ...x, certificate: pem, version: randomUUID() } : x) });
   checks.delete(id);
 }
+// Test unsaved form values (Settings "Test" button). Blank secrets fall back to the stored
+// profile's, and a private HTTPS proxy's own certificate is fetched, retried once and returned
+// to the form — pinned on the next save. Only public data (verdict, certificate) goes back.
+async function testDraft(input) {
+  const type = input.type, host = String(input.host || '').trim().toLowerCase(), port = Number(input.port);
+  if (!['http', 'https', 'socks5'].includes(type) || !host || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error('Fill in the type, host and port first.');
+  const old = input.id ? find(input.id) : {};
+  const profile = { type, host, port, username: String(input.username || ''),
+    password: String(input.password || '') || old.password || '',
+    certificate: String(input.certificate || '').trim() || old.certificate || '' };
+  try {
+    return { ok: true, ...await transport.check(profile) };
+  } catch (e) {
+    const verdict = /407/.test(e.message)
+      ? { ok: false, error: 'Proxy authentication failed.' }
+      : { ok: false, error: 'Connection failed. Check the endpoint, credentials and TLS certificate.' };
+    if (type === 'https' && !profile.certificate && CERT_ERROR.test(e.message)) {
+      try {
+        const c = await transport.cert(profile);
+        try {
+          const good = await transport.check({ ...profile, certificate: c.pem });
+          return { ok: true, ...good, fetched: c };
+        } catch (_) {
+          return { ...verdict, error: 'The proxy uses its own certificate that the box does not trust yet.', needsCert: true, fingerprint: c.fingerprint };
+        }
+      } catch (_) {}
+    }
+    return verdict;
+  }
+}
 const binding = route => bridges.get(route)?.binding;
-module.exports = { list, save, remove, assign, routeFor, version, binding, hold, whenIdle, consoleDir, consoleActive, migrate, prepare, close, envFor, check, trust };
+module.exports = { list, save, remove, assign, routeFor, version, binding, hold, whenIdle, consoleDir, consoleActive, migrate, prepare, close, envFor, check, trust, testDraft };

@@ -23,6 +23,17 @@ test('a missing assigned profile is visible rather than presented as direct or i
   assert.match(select, /value="missing" selected disabled/);
 });
 
+test('a pasted connection string fills the form fields', () => {
+  assert.deepEqual(ui.parseProxyLink('#HTTPS_PROXY=https://ivan:secret@134.209.30.185:8444'),
+    { type: 'https', host: '134.209.30.185', port: '8444', username: 'ivan', password: 'secret' });
+  assert.deepEqual(ui.parseProxyLink('socks5://example.com'),
+    { type: 'socks5', host: 'example.com', port: '1080', username: '', password: '' });
+  assert.deepEqual(ui.parseProxyLink('export HTTP_PROXY="http://u:p@10.0.0.2:3128"'),
+    { type: 'http', host: '10.0.0.2', port: '3128', username: 'u', password: 'p' });
+  assert.throws(() => ui.parseProxyLink('ftp://x'), /Unsupported scheme/);
+  assert.throws(() => ui.parseProxyLink('not a url'), /Could not parse/);
+});
+
 test('an unchanged sign-in poll preserves the callback input', () => {
   const original = 'local callback in progress';
   const input = { value: original };

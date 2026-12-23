@@ -3349,6 +3349,7 @@ function proxyRequest(payload){
   return fetch('/proxies',payload?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}:{})
     .then(function(r){return r.json();}).then(function(data){if(data.error) throw new Error(data.error); return data;});
 }
+function rawRequest(payload){ return fetch('/proxies',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}).then(function(r){return r.json();}); }
 function setProxies(body){
   body.innerHTML='<p class="slead">Save a connection once, then choose it for a provider or an individual model. A failed proxy never falls back to a direct connection.</p>'+
     '<div class="srt"><button class="btn s" id="pxadd">Add proxy</button><button class="linkbtn" id="pxmodels">Assign in Models →</button></div>'+
@@ -3373,6 +3374,7 @@ function setProxies(body){
   function edit(p){
     function field(key,title,type,placeholder){return '<label>'+title+'<input class="finput" name="'+key+'" type="'+(type||'text')+'" autocomplete="off" placeholder="'+esc(placeholder||'')+'" value="'+esc(String(p[key]||''))+'"></label>';}
     editor.innerHTML='<form class="pform" autocomplete="off"><h3>'+(p.id?'Edit proxy':'New proxy')+'</h3>'+
+      '<label>Paste connection string<input class="finput" name="pxpaste" placeholder="https://user:pass@proxy.example.com:8443" autocomplete="off"></label>'+
       field('name','Name','text','Office')+field('location','Location (optional)','text','London')+
       '<label>Type <select class="ssel" name="type"><option value="https">HTTPS</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select></label>'+
       field('host','Host','text','proxy.example.com')+field('port','Port','number','443')+field('username','Username (optional)')+
@@ -3380,29 +3382,58 @@ function setProxies(body){
       (p.hasPassword?'<label><input name="clearPassword" type="checkbox"> Clear password</label>':'')+
       '<div id="pxtls"><label>Trusted proxy certificate (optional, public PEM only)<input class="finput" name="certificate" type="file" accept=".crt,.pem"></label>'+
       (p.hasCertificate?'<label><input type="checkbox" name="clearCertificate"> Remove saved certificate</label>':'')+
-      '<div class="sdesc">Use a certificate from a trusted source — or save the profile and trust the certificate it presents from the list below.</div></div>'+
+      '<div class="sdesc">Test fetches and pins the certificate the proxy presents automatically. A PEM file from a trusted source also works.</div></div>'+
       '<div id="pxplain" class="sdesc">The connection to this proxy is not encrypted. Use only on trusted networks.</div>'+
-      '<div class="srt"><button class="btn s" type="submit">Save</button><button class="btn ghost s" type="button">Cancel</button></div><span class="ferr" role="alert"></span></form>';
+      '<div class="srt"><button class="btn s" type="submit">Save</button><button class="btn ghost s" type="button" data-t="test">Test</button><button class="btn ghost s" type="button">Cancel</button><span class="muted" name="pxverdict"></span></div>'+
+      '<div class="sdesc certnote"></div><span class="ferr" role="alert"></span></form>';
     var form=editor.querySelector('form'), fields=form.elements;
     fields.type.value=p.legacy?'https':p.type||'https';
     if(p.legacy){ fields.host.value=''; fields.port.value=''; }
     fields.type.onchange=function(){ $('pxtls').hidden=fields.type.value!=='https'; $('pxplain').hidden=fields.type.value==='https'; };
     fields.type.onchange(); fields.namedItem('name').focus();
     form.querySelector('[type=button]').onclick=function(){ editor.innerHTML=''; };
+    var draftCert='';
+    var verdict=form.querySelector('[name=pxverdict]'), certnote=form.querySelector('.certnote');
+    function setVerdict(text,bad){ verdict.textContent=text; verdict.className=bad?'ferr':'muted'; }
+    function fillPaste(){
+      try {
+        var v=parseProxyLink(fields.pxpaste.value);
+        fields.type.value=v.type; fields.type.onchange();
+        fields.host.value=v.host; fields.port.value=v.port;
+        fields.username.value=v.username; if(v.password) fields.password.value=v.password;
+        setVerdict('Parsed '+v.host+':'+v.port);
+      } catch(e){ setVerdict(e.message,true); }
+    }
+    fields.pxpaste.onkeydown=function(ev){ if(ev.key==='Enter'){ ev.preventDefault(); fillPaste(); } };
+    fields.pxpaste.onchange=fillPaste;
+    async function buildRow(){
+      var row={id:p.id};
+      ['name','location','type','host','port','username','password'].forEach(function(k){ row[k]=fields.namedItem(k).value; });
+      row.clearPassword=!!(fields.clearPassword&&fields.clearPassword.checked);
+      row.clearCertificate=!!(fields.clearCertificate&&fields.clearCertificate.checked);
+      row.certificate=draftCert;
+      var file=fields.certificate.files[0];
+      if(file && fields.type.value==='https'){
+        if(file.size>16384) throw new Error('Select one PEM certificate, up to 16 KB.');
+        row.certificate=(await file.text()).trim();
+        if(!/^-----BEGIN CERTIFICATE-----[a-z0-9+/=\s]+-----END CERTIFICATE-----$/i.test(row.certificate)) throw new Error('Only public PEM certificates are accepted.');
+      }
+      return row;
+    }
+    form.querySelector('[data-t=test]').onclick=async function(){
+      this.disabled=true; setVerdict('Testing…'); certnote.textContent='';
+      try {
+        var v=await rawRequest({act:'test',profile:await buildRow()});
+        if(v.fetched){ draftCert=v.fetched.pem; certnote.textContent='Certificate fetched · fingerprint '+v.fetched.fingerprint; }
+        else if(v.needsCert){ certnote.textContent='The proxy presents its own certificate · fingerprint '+(v.fingerprint||''); }
+        setVerdict(v.ok?v.ip+' · '+v.ms+' ms':(v.error||'Failed'), !v.ok);
+      } catch(e){ setVerdict(e.message||'Could not reach the box.',true); }
+      finally { this.disabled=false; }
+    };
     form.onsubmit=async function(ev){
       ev.preventDefault(); var save=form.querySelector('[type=submit]'); save.disabled=true;
       try {
-        var row={id:p.id};
-        ['name','location','type','host','port','username','password'].forEach(function(k){ row[k]=fields.namedItem(k).value; });
-        row.clearPassword=!!(fields.clearPassword&&fields.clearPassword.checked);
-        row.clearCertificate=!!(fields.clearCertificate&&fields.clearCertificate.checked);
-        var file=fields.certificate.files[0];
-        if(file && row.type==='https'){
-          if(file.size>16384) throw new Error('Select one PEM certificate, up to 16 KB.');
-          row.certificate=(await file.text()).trim();
-          if(!/^-----BEGIN CERTIFICATE-----[a-z0-9+/=\s]+-----END CERTIFICATE-----$/i.test(row.certificate)) throw new Error('Only public PEM certificates are accepted.');
-        }
-        var updated=await proxyRequest({act:'save',profile:row});
+        var updated=await proxyRequest({act:'save',profile:await buildRow()});
         if(form.isConnected) editor.innerHTML=''; draw(updated);
       } catch(e){ form.querySelector('.ferr').textContent=e.message; } finally { save.disabled=false; }
     };
@@ -3438,6 +3469,16 @@ function routeFields(p,catalog){
   return '<div class="srt"><span class="sdesc">Provider proxy</span><span class="sp"></span>'+routeSelect(p.id,catalog)+'</div>'+
     (rows.length?'<details class="pxmodels"><summary>Model overrides · '+rows.filter(function(m){return catalog.routes[m.ref];}).length+' of '+rows.length+'</summary>'+
       rows.map(function(m){return '<div class="srt"><span>'+esc(m.label)+'</span><span class="sp"></span>'+routeSelect(m.ref,catalog)+'</div>';}).join('')+'</details>':'');
+}
+// "https://user:pass@host:port", with or without an "#HTTPS_PROXY=" prefix
+function parseProxyLink(raw){
+  var s=String(raw||'').trim().replace(/^#\s*/,'').replace(/^export\s+/i,'').replace(/^[a-z_]*(?:https?|all|no)_proxy=/i,'').replace(/^["']+|["']+$/g,'');
+  var u;
+  try{ u=new URL(s); }catch(_){ throw new Error('Could not parse the link. Use https://user:pass@host:port'); }
+  var type={https:'https',http:'http',socks5:'socks5',socks5h:'socks5',socks:'socks5'}[u.protocol.replace(':','')];
+  if(!type) throw new Error('Unsupported scheme. Use http, https or socks5.');
+  return { type:type, host:u.hostname, port:String(u.port||(type==='https'?443:type==='socks5'?1080:80)),
+    username:decodeURIComponent(u.username||''), password:decodeURIComponent(u.password||'') };
 }
 function updateLogin(card,cx,p){
   var signature=cx.phase==='connecting'?JSON.stringify([cx.phase,cx.url]):JSON.stringify([cx.phase,cx.error,p.connected,p.models.length]);
