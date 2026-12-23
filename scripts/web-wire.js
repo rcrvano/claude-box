@@ -239,6 +239,8 @@ function noteHost(st, host, how) {
 // is off (the default) or cannot start, env is returned unchanged and nothing is recorded.
 async function begin(source, label, env, extra) {
   const none = { id: null, env, update() {}, finish() {} };
+  // Recording opens a direct connection; it must never replace an outbound proxy.
+  if (env && Object.keys(env).some(k => /^(https?|all)_proxy$/i.test(k) && env[k])) return none;
   if (!getSettings().enabled || upstream().host !== API_HOST) return none;
   // a session on another provider (its own ANTHROPIC_BASE_URL, web-models.js) is not recorded
   try { if (env && env.ANTHROPIC_BASE_URL && new URL(env.ANTHROPIC_BASE_URL).host !== API_HOST) return none; } catch (_) { return none; }

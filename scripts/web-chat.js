@@ -312,6 +312,9 @@ class Chat {
     }
   }
   setState(st) {
+    if (st === 'idle' || st === 'stopped') {
+      this.releaseRoute?.(); this.releaseRoute = null;
+    }
     if (this.state === st) return;
     this.state = st; this.emit({ ev: 'state', state: st });
     clearTimeout(this.idleTimer);
@@ -333,6 +336,7 @@ class Chat {
     // the provider's env (key, base URL) for the model this session runs; see web-models.js
     const sel = this.pickModel(), env = models ? models.envFor(sel, sessionEnv()) : sessionEnv();
     this.running = sel; this.info.modelRef = sel ? sel.ref : '';
+    if (sel && !this.modelRef) this.modelRef = sel.ref; // the default is for new sessions only
     // a task folder: each of its repos is an extra directory, so their CLAUDE.md and skills load
     const repoDirs = taskDirs(this.cwd); this.repoDirs = repoDirs.join('\n');
     if (repoDirs.length) env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD = '1';
@@ -365,6 +369,9 @@ class Chat {
     this.agents.clear();              // sub-agents die with the claude process
     this.setState('starting');
     this.q = sdk.query({ prompt: this.input, options });
+    // The previous loop removed these registrations even when resume keeps the same ID.
+    CHATS.add(this);
+    if (this.cid) BY_CID.set(this.cid, this);
     this.loop();
   }
   async loop() {
@@ -589,10 +596,17 @@ class Chat {
       const list = '[Attached files]\n' + saved.map((f) => `- ${f.path} (${f.name}, ${fmtSize(f.size)})`).join('\n');
       content.push({ type: 'text', text: (text.trim() ? text.replace(/\s+$/, '') + '\n\n' : '') + list });
     }
+    // Changing a proxy can require a different endpoint even for the same model.
+    if (this.q && models && this.running && !models.sameRoute(this.running, this.pickModel())) {
+      if (this.state === 'running' || this.state === 'requires_action') throw new Error('Wait for this turn to finish before applying the new route.');
+      await this.stop();
+      if (this.q) throw new Error('The previous route is still stopping. Try again shortly.');
+    }
     // a repo was added to the task since the process started: restart it so the new folder joins
     if (this.q && this.repoDirs !== undefined && taskDirs(this.cwd).join('\n') !== this.repoDirs && this.state !== 'running' && this.state !== 'requires_action') await this.stop();
     if (!this.q) await this.start();
     clearTimeout(this.idleTimer);
+    if (!this.releaseRoute && this.running) this.releaseRoute = models.holdRoute(this.running);
     this.input.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null });
   }
   async interrupt() { if (this.q) { try { await this.q.interrupt(); } catch (e) { log('interrupt', e.message); } } }
@@ -608,10 +622,11 @@ class Chat {
     if (!models) throw new Error('Models are not available.');
     const sel = models.resolve(ref);
     if (!sel || sel.ref !== ref) throw new Error('That model is not connected. Add it in Settings > Models.');
-    if (this.q && this.running && this.running.provider !== sel.provider && (this.state === 'running' || this.state === 'requires_action'))
-      throw new Error('Wait until the answer finishes, then switch the provider.');
+    const reuse = models.sameRoute(this.running, sel);
+    if (this.q && !reuse && (this.state === 'running' || this.state === 'requires_action'))
+      throw new Error('Wait until the answer finishes, then switch the provider or proxy.');
     this.modelRef = ref; this.info.modelRef = ref;
-    if (this.q && this.running && this.running.provider === sel.provider) {
+    if (this.q && reuse) {
       try { await this.q.setModel(sel.model); this.running = sel; this.info.model = sel.model; }
       catch (e) { log(this.name, 'setModel', e.message); await this.stop(); }
     } else if (this.q) await this.stop();

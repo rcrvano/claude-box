@@ -1092,6 +1092,14 @@
   #setd .sseg label.on{background:var(--iris);color:#fff}
   #setd .sseg input{position:absolute;opacity:0;pointer-events:none}
   #setd .ssel{font:14px var(--sans);padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--body);min-width:min(320px,100%)}
+  #setd .routepick{min-width:0;max-width:100%;width:210px;font-size:13px;padding:6px 9px}
+  #setd .pxmodels{font-size:13px;color:var(--slate)}
+  #setd .pxmodels summary{cursor:pointer;color:var(--iris);padding:5px 0}
+  #setd .pxmodels .srt{border-top:1px solid var(--line);padding:6px 0}
+  #setd #pxedit .pform{padding:14px 0;font-size:13px;max-width:100%}
+  #setd #pxedit label{display:block;color:var(--slate)}
+  #setd #pxedit .finput{display:block;margin-top:4px}
+  #setd #pxlist .sdesc{overflow-wrap:anywhere}
   #setd .done{display:flex;gap:10px;align-items:center;color:var(--body)}
   #setd .done::before{content:"✓";flex:0 0 22px;height:22px;border-radius:50%;background:var(--live);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
   #setd .muted{color:var(--mute);font-size:13px}
@@ -2448,10 +2456,8 @@ function draftRemote(p, o){
 }
 // A message that was (partly) dictated goes to the agent with this note on its first line; the
 // chat shows it as a 🎤 mark instead (userTextHtml strips it, also from history).
-// The note is written to the agent in the dictation language (the owner asked for that), so the
-// Russian one is a deliberate exception to the English-only rule for strings.
 var VOICE_NOTES={
-  'ru-RU':'[Набрано голосом: распознавание могло исказить слова или термины. Если что-то непонятно или выглядит странно, уточни, прежде чем делать.]',
+  'ru-RU':'[Dictated by voice: Russian speech recognition may have garbled some words or technical terms. If something is unclear or looks wrong, ask me before acting.]',
   'en-US':'[Dictated by voice: speech recognition may have garbled some words or technical terms. If something is unclear or looks wrong, ask me before acting.]'
 };
 function voiceNote(lang){ return VOICE_NOTES[lang]||VOICE_NOTES['en-US']; }
@@ -3156,6 +3162,7 @@ var TOOLHINT={compact:'Tool calls and thinking folded into one line per step', a
 var SET_SECS=[
   {id:'general', label:'General', ic:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'},
   {id:'models', label:'Models', ic:'<path d="M12 3l2.6 5.8 6.4.6-4.8 4.3 1.4 6.3L12 16.8 6.4 20l1.4-6.3L3 9.4l6.4-.6z"/>'},
+  {id:'proxies', label:'Proxies', ic:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-6 5-6 13 0 18 6-5 6-13 0-18z"/>'},
   {id:'access', label:'Access', ic:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'},
   {id:'github', label:'GitHub', ic:'<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6M18 11.2c0 3.5-4 3.3-10.2 5.3"/>'},
   {id:'jira', label:'Jira', ic:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/>'},
@@ -3191,7 +3198,7 @@ function showSetSec(id){
   var s=SET_SECS.filter(function(x){ return x.id===id; })[0];
   $('setttl').textContent=s.label;
   var body=$('setbody'); body.innerHTML=''; body.scrollTop=0;
-  ({general:setGeneral, models:setModels, access:setAccess, github:setGitHub, jira:setJira, traffic:setTraffic, storage:setStorage})[id](body);
+  ({general:setGeneral, models:setModels, proxies:setProxies, access:setAccess, github:setGitHub, jira:setJira, traffic:setTraffic, storage:setStorage})[id](body);
 }
 function secHtml(title, sub, inner){ return '<section class="ssec"><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+(inner||'')+'</section>'; }
 function setGeneral(body){
@@ -3213,16 +3220,133 @@ function modelLabel(ref){
 }
 function loadModels(){ return fetch('/models').then(function(r){ return r.json(); }).then(function(l){ if(l && l.providers) MODELS=l; return MODELS; }); }
 function modelsPost(o){ return fetch('/models',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)})
-  .then(function(r){ return r.json(); }).then(function(l){ if(l && l.providers) MODELS=l; return l; }); }
+  .then(function(r){ return r.json(); }); }
+function proxyRequest(payload){
+  return fetch('/proxies',payload?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}:{})
+    .then(function(r){return r.json();}).then(function(data){if(data.error) throw new Error(data.error); return data;});
+}
+function setProxies(body){
+  body.innerHTML='<p class="slead">Save a connection once, then choose it for a provider or an individual model. A failed proxy never falls back to a direct connection.</p>'+
+    '<div class="srt"><button class="btn s" id="pxadd">Add proxy</button><button class="linkbtn" id="pxmodels">Assign in Models →</button></div>'+
+    '<div id="pxedit"></div>'+secHtml('Saved proxies','Test connection checks the exit IP using api.ipify.org. Results reflect the last manual check.', '<div class="scard" id="pxlist">Loading…</div>')+'<div class="ferr" role="alert" id="pxerror"></div>';
+  var list=$('pxlist'), editor=$('pxedit'), error=$('pxerror'), data;
+  function fail(e){ error.textContent=e.message||'Could not reach the box.'; }
+  function draw(d){
+    if(!list.isConnected) return;
+    data=d; error.textContent='';
+    list.innerHTML=d.profiles.map(function(p){
+      var used=Object.keys(d.routes).filter(function(k){ return d.routes[k]===p.id; });
+      var result=p.check, label=p.legacy?'Replace relay':!result?'Not checked':result.ok?'Online':'Failed';
+      return '<div class="srow col" data-pxid="'+esc(p.id)+'"><div class="srt"><b>'+esc(p.name)+'</b><span class="pill '+(result&&result.ok?'ok':'no')+'">'+label+'</span><span class="sp"></span>'+
+        '<button class="linkbtn" data-px="edit">Edit</button><button class="linkbtn" data-px="remove">Delete</button></div>'+
+        '<div class="sdesc">'+esc([p.location,p.type.toUpperCase(),p.host+':'+p.port,p.hasCertificate?'Custom certificate':''].filter(Boolean).join(' · '))+'</div>'+
+        (p.legacy?'<div class="ferr">The old temporary relay cannot restart. Edit this profile and enter the actual proxy and its trusted certificate.</div>':
+          '<div class="srt"><button class="btn ghost s" data-px="check">Test connection</button><span class="'+(result&&!result.ok?'ferr':'muted')+'">'+(result?esc(result.ok?result.ip+' · '+result.ms+' ms':result.error):'')+'</span></div>')+
+        (used.length?'<div class="sdesc">Assigned to '+used.map(esc).join(', ')+'</div>':'')+'</div>';
+    }).join('')||'<div class="srow muted">No saved profiles. Models use their existing box settings.</div>';
+  }
+  function edit(p){
+    function field(key,title,type,placeholder){return '<label>'+title+'<input class="finput" name="'+key+'" type="'+(type||'text')+'" autocomplete="off" placeholder="'+esc(placeholder||'')+'" value="'+esc(String(p[key]||''))+'"></label>';}
+    editor.innerHTML='<form class="pform" autocomplete="off"><h3>'+(p.id?'Edit proxy':'New proxy')+'</h3>'+
+      field('name','Name','text','Office')+field('location','Location (optional)','text','London')+
+      '<label>Type <select class="ssel" name="type"><option value="https">HTTPS</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select></label>'+
+      field('host','Host','text','proxy.example.com')+field('port','Port','number','443')+field('username','Username (optional)')+
+      field('password','Password','password',p.hasPassword?'Leave blank to keep existing password':'')+
+      (p.hasPassword?'<label><input name="clearPassword" type="checkbox"> Clear password</label>':'')+
+      '<div id="pxtls"><label>Trusted proxy certificate (optional, public PEM only)<input class="finput" name="certificate" type="file" accept=".crt,.pem"></label>'+
+      (p.hasCertificate?'<label><input type="checkbox" name="clearCertificate"> Remove saved certificate</label>':'')+
+      '<div class="sdesc">Use a certificate from a trusted source. Otherwise the box uses its normal CA store.</div></div>'+
+      '<div id="pxplain" class="sdesc">The connection to this proxy is not encrypted. Use only on trusted networks.</div>'+
+      '<div class="srt"><button class="btn s" type="submit">Save</button><button class="btn ghost s" type="button">Cancel</button></div><span class="ferr" role="alert"></span></form>';
+    var form=editor.querySelector('form'), fields=form.elements;
+    fields.type.value=p.legacy?'https':p.type||'https';
+    if(p.legacy){ fields.host.value=''; fields.port.value=''; }
+    fields.type.onchange=function(){ $('pxtls').hidden=fields.type.value!=='https'; $('pxplain').hidden=fields.type.value==='https'; };
+    fields.type.onchange(); fields.namedItem('name').focus();
+    form.querySelector('[type=button]').onclick=function(){ editor.innerHTML=''; };
+    form.onsubmit=async function(ev){
+      ev.preventDefault(); var save=form.querySelector('[type=submit]'); save.disabled=true;
+      try {
+        var row={id:p.id};
+        ['name','location','type','host','port','username','password'].forEach(function(k){ row[k]=fields.namedItem(k).value; });
+        row.clearPassword=!!(fields.clearPassword&&fields.clearPassword.checked);
+        row.clearCertificate=!!(fields.clearCertificate&&fields.clearCertificate.checked);
+        var file=fields.certificate.files[0];
+        if(file && row.type==='https'){
+          if(file.size>16384) throw new Error('Select one PEM certificate, up to 16 KB.');
+          row.certificate=(await file.text()).trim();
+          if(!/^-----BEGIN CERTIFICATE-----[a-z0-9+/=\s]+-----END CERTIFICATE-----$/i.test(row.certificate)) throw new Error('Only public PEM certificates are accepted.');
+        }
+        var updated=await proxyRequest({act:'save',profile:row});
+        if(form.isConnected) editor.innerHTML=''; draw(updated);
+      } catch(e){ form.querySelector('.ferr').textContent=e.message; } finally { save.disabled=false; }
+    };
+  }
+  $('pxadd').onclick=function(){edit({});}; $('pxmodels').onclick=function(){showSetSec('models');};
+  list.onclick=function(e){
+    var b=e.target.closest('[data-px]'); if(!b) return;
+    var id=b.closest('[data-pxid]').dataset.pxid, p=data.profiles.find(function(x){return x.id===id;});
+    if(b.dataset.px==='edit'){edit(p); return;}
+    if(b.dataset.px==='remove'&&!confirm('Delete '+p.name+'?')) return;
+    b.disabled=true; if(b.dataset.px==='check') b.textContent='Checking…';
+    proxyRequest({act:b.dataset.px,id:id}).then(draw,function(e){ b.disabled=false; if(b.dataset.px==='check') b.textContent='Test connection'; fail(e); });
+  };
+  proxyRequest().then(draw,fail);
+}
+function routeSelect(ref,catalog){
+  var model=ref.indexOf('/')!==-1, reset=model?'inherit':'box';
+  var selected=catalog.routes[ref]||reset;
+  var choices=[{id:reset,name:model?'Inherit from provider':'Box default'},{id:'direct',name:'Direct (no proxy)'}].concat(catalog.profiles);
+  if(!choices.some(function(p){return p.id===selected;})) choices.push({id:selected,name:'Missing proxy — choose another',missing:true});
+  return '<select class="ssel routepick" data-route="'+esc(ref)+'" aria-label="Proxy for '+esc(ref)+'">'+choices.map(function(p){
+    return '<option value="'+esc(p.id)+'"'+(p.id===selected?' selected':'')+(p.missing?' disabled':'')+'>'+esc(p.name+(p.legacy?' (replace)':''))+'</option>';
+  }).join('')+'</select>';
+}
+function routeFields(p,catalog){
+  var rows=p.models.map(function(m){return {ref:p.id+'/'+m.id,label:m.label};});
+  Object.keys(catalog.routes).forEach(function(ref){
+    if(ref.indexOf(p.id+'/')===0&&!rows.some(function(m){return m.ref===ref;})) rows.push({ref:ref,label:ref.slice(p.id.length+1)+' (unavailable)'});
+  });
+  return '<div class="srt"><span class="sdesc">Provider proxy</span><span class="sp"></span>'+routeSelect(p.id,catalog)+'</div>'+
+    (rows.length?'<details class="pxmodels"><summary>Model overrides · '+rows.filter(function(m){return catalog.routes[m.ref];}).length+' of '+rows.length+'</summary>'+
+      rows.map(function(m){return '<div class="srt"><span>'+esc(m.label)+'</span><span class="sp"></span>'+routeSelect(m.ref,catalog)+'</div>';}).join('')+'</details>':'');
+}
+function updateLogin(card,cx,p){
+  var signature=cx.phase==='connecting'?JSON.stringify([cx.phase,cx.url]):JSON.stringify([cx.phase,cx.error,p.connected,p.models.length]);
+  if(signature===card.lastLogin) return;
+  card.lastLogin=signature;
+  var pending=cx.phase==='connecting', label=pending?'Signing in…':p.connected?'Signed in':'Not set';
+  var buttons=pending?'<button class="linkbtn" data-pa="cx-cancel">Cancel</button>':
+    '<button class="btn s" data-pa="cx">'+(p.connected?'Sign in again':'Connect ChatGPT')+'</button>'+
+    (p.connected?'<button class="linkbtn" data-pa="cx-refresh">Refresh models</button><button class="linkbtn" data-pa="remove">Disconnect</button>':'');
+  card.innerHTML='<div class="srt"><b>OpenAI · ChatGPT plan</b><span class="pill '+(p.connected?'ok':'no')+'">'+label+'</span><span class="sp"></span>'+buttons+'</div>'+
+    '<div class="sdesc">'+(p.connected?p.models.length+' models · ':'')+'For Claude Code only. The provider proxy also applies to sign-in.</div>'+
+    (pending?(cx.url?'<div class="pform"><a href="'+esc(cx.url)+'" target="_blank" rel="noopener noreferrer">1. Open ChatGPT and approve Clodex ↗</a>'+
+      '<label>2. If the browser cannot reach localhost, paste the entire redirect address here. Do not send it in chat.<input type="password" class="finput" name="cxurl" autocomplete="off" placeholder="http://127.0.0.1:…/auth/callback?…"></label>'+
+      '<div><button class="btn s" data-pa="cx-paste">Complete sign-in</button></div></div>':'<div class="muted">Waiting for the sign-in link…</div>'):'')+
+    '<div class="ferr" role="alert">'+esc(cx.error||'')+'</div>';
+}
 function setModels(body){
-  body.innerHTML='<p class="slead">Connect the providers you use. Every chat can switch between them in the model picker under the message box.</p>'+
+  body.innerHTML='<p class="slead">Choose a default connection per provider or override it for individual models. Changes apply on the next idle turn. <button class="linkbtn" id="managepx">Manage proxies →</button></p>'+
+    '<div id="routeerror" class="ferr" role="alert"></div>'+
     secHtml('Providers','','<div class="scard" id="provs"><div class="srow muted">Loading…</div></div>')+
-    secHtml('Default for new sessions','Sessions that are already open keep their own model. Console sessions start with this one too.','<select class="ssel" id="mdef"></select><span class="shint" id="mdefst"></span>')+
-    secHtml('Background agents','Inbox, Today and the Jira search always use Claude.','');
-  function draw(){
-    var l=MODELS; if(!l || !body.isConnected) return;
-    $('provs').innerHTML=l.providers.map(function(p){
-      if(p.id==='claude') return '<div class="srow col"><div class="srt"><b>Claude</b></div><div class="cauth" id="setclaude"></div></div>';
+    secHtml('Default for new sessions','Also used for new console sessions.','<select class="ssel" id="mdef"></select><span class="shint" id="mdefst"></span>');
+  var root=$('provs'), poll, generation=0;
+  $('managepx').onclick=function(){ showSetSec('proxies'); };
+  function active(){ return root.isConnected && $('setd').classList.contains('on'); }
+  function draw(l){
+    if(!active()) return;
+    if(!l || !l.providers){
+      root.textContent=(l&&l.error)||'Could not load the providers.'; return;
+    }
+    MODELS=l;
+    var oldLogin=root.querySelector('#cxlogin');
+    if(oldLogin && oldLogin.querySelector('[name=cxurl]') && l.clodex.phase==='connecting'){
+      l.clodex.url=l.clodex.url||oldLogin.querySelector('a').href;
+    }
+    root.innerHTML=l.providers.map(function(p){
+      if(p.id==='claude') return '<div class="srow col" data-prov="claude"><div class="srt"><b>Claude</b></div><div class="cauth" id="setclaude"></div></div>';
+      if(p.id==='clodex') return '<div class="srow col" data-prov="clodex"><div id="cxlogin"></div></div>';
       var hint=p.connected?(p.from==='env'?'From .env · key ••••'+esc(p.keyHint):(p.id==='custom'?esc(p.base)+' · ':'')+p.models.map(function(m){ return esc(m.label); }).join(', ')+' · key ••••'+esc(p.keyHint))
         :(p.id==='custom'?'Any Anthropic-compatible endpoint: base URL, model name and key':'Paste an API key to use it in chats');
       return '<div class="srow col" data-prov="'+p.id+'"><div class="srt"><b>'+esc(p.label)+'</b><span class="pill '+(p.connected?'ok':'no')+'">'+(p.connected?'Connected':'Not set')+'</span>'+
@@ -3230,17 +3354,80 @@ function setModels(body){
         '<button class="btn '+(p.connected?'ghost ':'')+'s" type="button" data-pa="edit">'+(p.connected?'Change key':'Add key')+'</button></div>'+
         '<div class="sdesc">'+hint+'</div><div class="pform hidden"></div></div>';
     }).join('');
+    if(oldLogin) $('cxlogin').replaceWith(oldLogin);
     claudeBox($('setclaude'), function(){});
-    var sel=$('mdef'), h='';
+    l.providers.forEach(function(p){
+      root.querySelector('[data-prov="'+p.id+'"]').insertAdjacentHTML('beforeend','<div class="pxroutes">'+routeFields(p,l.proxies)+'</div>');
+    });
+    drawDefaults(l); signIn(l);
+  }
+  function drawDefaults(l){
+    var h='';
     l.providers.forEach(function(p){ if(!p.connected || !p.models.length) return;
       h+='<optgroup label="'+esc(p.label)+'">'+p.models.map(function(m){ var r=p.id+'/'+m.id;
         return '<option value="'+esc(r)+'"'+(r===l.default?' selected':'')+'>'+esc(modelLabel(r))+'</option>'; }).join('')+'</optgroup>'; });
-    sel.innerHTML=h;
-    setDot('models', modelsReady(l));
+    $('mdef').innerHTML=h; setDot('models', modelsReady(l));
+    $('routeerror').textContent=l.proxies.profiles.some(function(p){return p.legacy;})?'Replace the temporary ChatGPT relay in Proxies before using it.':'';
   }
-  $('provs').onclick=function(e){
+  function signIn(l){
+    if(!active()) return;
+    clearTimeout(poll);
+    var cx=l.clodex||{}, p=l.providers.find(function(x){return x.id==='clodex';});
+    if(!p) return;
+    var card=$('cxlogin'); updateLogin(card,cx,p);
+    var sig=JSON.stringify(p.models);
+    if(card.catalog!==sig){
+      card.catalog=sig; card.parentNode.querySelector('.pxroutes').innerHTML=routeFields(p,l.proxies); drawDefaults(l);
+    }
+    if(cx.phase==='connecting'||cx.phase==='disconnecting'||cx.refreshing||(p.connected&&!p.models.length&&!cx.error)){
+      poll=setTimeout(function(){ if(active()) action('clodex-status'); },cx.phase==='connecting'&&!cx.url?350:2000);
+    }
+  }
+  async function action(act,url){
+    var seq=++generation; clearTimeout(poll);
+    try {
+      var l=await modelsPost({act:act,url:url,provider:'clodex'});
+      if(!active()||seq!==generation) return;
+      if(l.error) throw new Error(l.error);
+      MODELS=l;
+      if(act==='clodex-paste'){
+        var field=root.querySelector('[name=cxurl]'); if(field) field.value='';
+        $('cxlogin').querySelector('.ferr').textContent='Waiting for ChatGPT…';
+        return action('clodex-status');
+      }
+      signIn(l);
+    } catch(e){
+      if(!active()||seq!==generation) return;
+      $('cxlogin').querySelector('.ferr').textContent=e.message;
+      if(act==='clodex-paste'||act==='clodex-status') poll=setTimeout(function(){if(active()) action('clodex-status');},3000);
+    }
+  }
+  root.onchange=async function(ev){
+    var select=ev.target, ref=select.dataset.route; if(!ref) return;
+    var old=MODELS.proxies.routes[ref]||(ref.indexOf('/')<0?'box':'inherit');
+    select.disabled=true;
+    try {
+      var data=await proxyRequest({act:'assign',ref:ref,route:select.value});
+      if(!active()) return;
+      MODELS.proxies=data;
+      var row=select.closest('[data-prov]'), p=MODELS.providers.find(function(x){return x.id===row.dataset.prov;});
+      var expanded=row.querySelector('details[open]'), routes=row.querySelector('.pxroutes');
+      routes.innerHTML=routeFields(p,data); if(expanded) routes.querySelector('details').open=true;
+      $('routeerror').textContent='';
+      if(p.id==='clodex') action('clodex-status');
+    } catch(e){ select.value=old; if(active()) $('routeerror').textContent=e.message; }
+    finally {select.disabled=false;}
+  };
+  root.onclick=function(e){
     var b=e.target.closest('[data-pa]'); if(!b) return;
     var row=b.closest('[data-prov]'), id=row.dataset.prov, f=row.querySelector('.pform');
+    if(id==='clodex'){
+      var act={cx:'clodex-connect','cx-cancel':'clodex-cancel','cx-refresh':'clodex-refresh','cx-paste':'clodex-paste',remove:'remove'}[b.dataset.pa];
+      if(!act || (act==='remove'&&!confirm('Disconnect ChatGPT and remove the saved sign-in?'))) return;
+      b.disabled=true;
+      var ci=row.querySelector('[name=cxurl]');
+      action(act,ci?ci.value.trim():undefined).finally(function(){b.disabled=false;}); return;
+    }
     if(b.dataset.pa==='remove'){
       if(!confirm('Remove this key? Chats on it switch to the default model.')) return;
       modelsPost({act:'remove', provider:id}).then(draw); return;
@@ -3256,16 +3443,28 @@ function setModels(body){
       var v=function(n){ var i=f.querySelector('[name='+n+']'); return i?i.value.trim():''; };
       a.disabled=true;
       modelsPost({act:'key', provider:id, key:v('key'), base:v('base'), model:v('model')}).then(function(o){
-        a.disabled=false; if(o.error){ f.querySelector('.ferr').textContent=o.error; return; } draw();
+        a.disabled=false; if(o.error){ f.querySelector('.ferr').textContent=o.error; return; } draw(o);
       }, function(){ a.disabled=false; f.querySelector('.ferr').textContent='Could not reach the box.'; });
     };
     f.onkeydown=function(ev){ if(ev.key==='Enter'){ ev.preventDefault(); f.querySelector('[data-pf=save]').click(); } };
   };
+  // Enter in the clodex paste field submits it (delegated: the form is rebuilt on redraws)
+  $('provs').onkeydown=function(ev){
+    if(!ev.target||ev.target.name!=='cxurl'||ev.key!=='Enter') return;
+    ev.preventDefault();
+    var pf=ev.target.closest('.pform'), pb=pf&&pf.querySelector('[data-pa=cx-paste]');
+    if(pb) pb.click();
+  };
   $('mdef').onchange=function(){
     var st=$('mdefst'); st.textContent='Saving…';
-    modelsPost({act:'default', ref:this.value}).then(function(o){ st.textContent=o.error||'Saved. New sessions start on it.'; draw(); }, function(){ st.textContent='Could not reach the box.'; });
+    modelsPost({act:'default', ref:this.value}).then(function(o){
+      if(!active()) return;
+      st.textContent=o.error||'Saved. New sessions start on it.';
+      if(o.providers) MODELS=o;
+      drawDefaults(MODELS);
+    }, function(){ st.textContent='Could not reach the box.'; });
   };
-  loadModels().then(draw, function(){ $('provs').innerHTML='<div class="srow ferr">Could not load the providers.</div>'; });
+  modelsPost({act:'clodex-status'}).then(draw, function(){ root.innerHTML='<div class="srow ferr">Could not load the providers.</div>'; });
 }
 function setAccess(body){
   body.innerHTML=secHtml('Login','Other devices, the phone and the public tunnel ask for it. This browser stays signed in.','<div class="scard"><div class="srow" id="setacc">…</div></div>')+
@@ -3286,7 +3485,7 @@ function setJira(body){
   jiraBox($('setjira'), function(on){ setDot('jira', on); });
 }
 function setTraffic(body){
-  body.innerHTML=secHtml('Model traffic','Off by default. When on, every session records what went to the model and back, the commands and file changes it made, and the hosts it connected to. Sessions on GLM, DeepSeek, Abliteration or a custom endpoint are not recorded.',
+  body.innerHTML=secHtml('Model traffic','Off by default. When on, every session records what went to the model and back, the commands and file changes it made, and the hosts it connected to. Sessions using an outbound proxy, ChatGPT, GLM, DeepSeek, Abliteration or a custom endpoint are not recorded.',
     '<button class="btn" type="button" id="setwire">Model traffic settings &amp; records</button>');
 }
 // Settings > Storage: what each session takes on disk, largest first. Nothing is cleaned up on its
